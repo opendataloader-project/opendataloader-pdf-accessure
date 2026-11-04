@@ -28,9 +28,7 @@ public final class TestPdfs {
     public static final String PAPER = path("1901.03003.pdf");
     /** One page of text. */
     public static final String LOREM = path("lorem.pdf");
-    /** One heading in Helvetica (the text has a line through it, which core does not detect). */
-    public static final String HEADING = path("strikethrough.pdf");
-    /** A PDF that opens only with a password. */
+    public static final String HELVETICA_HEADING = path("helvetica-heading.pdf");
     public static final String PASSWORD_PROTECTED = path("password-protected.pdf");
 
     private TestPdfs() {
