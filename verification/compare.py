@@ -5,8 +5,10 @@
 Run-dependent parts (found by running one jar twice on the same input):
   - JSON: keys "performance", "generated_at" and timing keys at any depth
   - PDF: the trailer /ID, dates, stream lengths and xref offsets; Flate streams are compared
-    inflated; the layers of an annotated PDF (/OCGs, /Order, /ON, /OFF) are compared sorted,
-    since core writes them in no fixed order
+    inflated
+  - annotated PDF (<name>_annotated.pdf): core writes its layers in no fixed order, which moves
+    their object numbers; it is compared as its objects, with each layer named by its /Name and
+    each list of layers as a set (see canonical_annotated_pdf)
 HTML: an <img> is rewritten to one form (src, alt, style), so that an image without a
 description compares equal whether it has alt="" (core, accessure) or no alt (the formatted-html
 branch of opendataloader-pdf).
@@ -65,6 +67,118 @@ def sort_ocgs(m):
     return b"/" + m.group(1) + b" [" + b" ".join(sorted(refs)) + b"]"
 
 
+# An annotated PDF (core's --format pdf) gets its layers (optional content groups) in no fixed
+# order: core keeps them in a HashMap keyed by an enum, which hashes by identity. The order moves
+# the object numbers of the layers, so the annotations that refer to a layer, the lists of the
+# layers in the catalog and the object streams around them change with it. An annotated PDF is
+# therefore compared as its objects, each layer named by its /Name instead of its number, and
+# each list of layers (/OCGs, /ON, /OFF, the top level of /Order) as a set.
+PDF_OBJ = re.compile(rb"(\d+)\s+0\s+obj\s*(.*?)\s*endobj", re.S)
+PDF_STREAM_BODY = re.compile(rb"(<<.*?>>)\s*stream\r?\n(.*?)\r?\nendstream", re.S)
+PDF_REF = re.compile(rb"(\d+)\s+0\s+R\b")
+PDF_OCG_NAME = re.compile(rb"/Name\s*(\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f]*>)")
+PDF_LAYER_LIST = re.compile(rb"/(OCGs|Order|ON|OFF)\s*\[")
+
+
+def pdf_objects(data):
+    """The objects of the PDF by number, with the objects of object streams; streams inflated."""
+    import zlib
+    objects = {}
+    for m in PDF_OBJ.finditer(data):
+        number, body = int(m.group(1)), m.group(2)
+        stream = PDF_STREAM_BODY.match(body)
+        if stream:
+            dictionary, raw = stream.group(1), stream.group(2)
+            try:
+                raw = zlib.decompress(raw)
+            except zlib.error:
+                pass
+            if b"/XRef" in dictionary:
+                continue
+            if b"/ObjStm" in dictionary:
+                first = int(re.search(rb"/First\s+(\d+)", dictionary).group(1))
+                numbers = list(map(int, raw[:first].split()))
+                pairs = list(zip(numbers[0::2], numbers[1::2]))
+                for i, (inner, offset) in enumerate(pairs):
+                    end = pairs[i + 1][1] if i + 1 < len(pairs) else len(raw) - first
+                    objects[inner] = raw[first + offset:first + end].strip()
+                continue
+            body = PDF_LENGTH.sub(b"/Length 0", dictionary) + b" stream " + raw
+        objects.setdefault(number, body)
+    return objects
+
+
+def parse_array(body, i):
+    """The elements of the array that starts at body[i], and the index after it."""
+    elements, n = [], len(body)
+    i += 1
+    while i < n:
+        c = body[i:i + 1]
+        if c in b" \t\r\n":
+            i += 1
+        elif c == b"]":
+            return elements, i + 1
+        elif c == b"[":
+            inner, i = parse_array(body, i)
+            elements.append(b"[" + b" ".join(inner) + b"]")   # an inner array keeps its order
+        elif c == b"(":
+            depth, j = 0, i
+            while j < n:
+                if body[j:j + 1] == b"\\":
+                    j += 2
+                    continue
+                if body[j:j + 1] == b"(":
+                    depth += 1
+                elif body[j:j + 1] == b")":
+                    depth -= 1
+                    if depth == 0:
+                        j += 1
+                        break
+                j += 1
+            elements.append(body[i:j])
+            i = j
+        elif c == b"<":
+            j = body.index(b">", i) + 1
+            elements.append(body[i:j])
+            i = j
+        else:
+            j = i + 1
+            while j < n and body[j:j + 1] not in b" \t\r\n[]()<":
+                j += 1
+            elements.append(body[i:j])
+            i = j
+    return elements, n
+
+
+def sort_layer_lists(body):
+    out, pos = bytearray(), 0
+    for m in PDF_LAYER_LIST.finditer(body):
+        if m.start() < pos:
+            continue
+        start = m.end() - 1
+        elements, end = parse_array(body, start)
+        out += body[pos:start] + b"[" + b" ".join(sorted(elements)) + b"]"
+        pos = end
+    return bytes(out + body[pos:])
+
+
+def canonical_annotated_pdf(data):
+    objects = pdf_objects(data)
+    layers = {}
+    for number, body in objects.items():
+        if re.search(rb"/Type\s*/OCG\b", body[:300]):
+            name = PDF_OCG_NAME.search(body)
+            layers[number] = b"OCG:" + (name.group(1).hex().encode() if name else b"%d" % number)
+    if len(set(layers.values())) != len(layers):
+        layers = {}   # two layers with one name: keep the numbers, and let a reordering show
+    out = []
+    for number, body in objects.items():
+        body = PDF_REF.sub(lambda m: layers.get(int(m.group(1)), b"R:" + m.group(1)), body)
+        body = PDF_DATE.sub(b"(D:0)", sort_layer_lists(body))
+        out.append((layers.get(number, b"%d" % number), body))
+    return b"\n".join(key + b" " + body for key, body in sorted(out))
+
+
 def strip_keys(value):
     if isinstance(value, dict):
         return {k: strip_keys(v) for k, v in value.items()
@@ -93,6 +207,8 @@ def normalize(path, data):
             return json.dumps(strip_keys(json.loads(data)), sort_keys=True).encode()
         except ValueError:
             return data
+    if name.endswith("_annotated.pdf"):
+        return canonical_annotated_pdf(data)
     if name.endswith(".pdf"):
         return normalize_pdf(data)
     if name == "evidence-report.html":
