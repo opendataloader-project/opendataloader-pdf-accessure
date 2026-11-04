@@ -1,0 +1,145 @@
+name: Release
+
+# On a `vN.N.N` tag: publishes the thin jar to the GitHub Packages Maven registry, for use as a
+# library, and makes a GitHub release with the shaded jar, the CLI. Then main moves to the next
+# -SNAPSHOT.
+#
+# A dispatch builds and tests a version and publishes nothing.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build (no leading v). Publishes nothing: a build check only.'
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false   # never interrupt a publish
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the GitHub release and the version bump on main
+      packages: write   # the Maven registry
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The input arrives through env, never as an expression inside the script: an
+      # expression is substituted into the script before the shell parses it.
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            PUBLISH=true
+          else
+            VERSION="$INPUT_VERSION"
+            PUBLISH=false
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+            || { echo "::error::version '$VERSION' is not N.N.N[-suffix]" >&2; exit 1; }
+          # The enforcer rule in pom.xml refuses a release against a -SNAPSHOT core too, but
+          # only inside the build. Say it here, before anything runs.
+          if [ "$PUBLISH" = true ] \
+             && grep -q '<opendataloader\.version>[^<]*-SNAPSHOT<' pom.xml; then
+            core="$(sed -n 's/.*<opendataloader\.version>\(.*\)<.*/\1/p' pom.xml)"
+            echo "::error::pin opendataloader.version to a released core before tagging (currently $core)" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Verify
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: mvn -B clean verify -Drevision="$VERSION"
+
+      # `deploy` publishes the thin jar and its flattened pom; the shaded jar is not an
+      # attached artifact (shadedArtifactAttached=false), so it does not go to the registry.
+      - name: Publish to GitHub Packages
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B deploy -DskipTests -Drevision="$VERSION" --settings .github/maven-settings.xml
+
+      - name: Create the GitHub release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          jar="target/opendataloader-pdf-accessure-${VERSION}-shaded.jar"
+          [[ -f "$jar" ]] || { echo "::error::$jar was not built" >&2; exit 1; }
+          prerelease=()
+          [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+          gh release create "v${VERSION}" "$jar" --title "v${VERSION}" --generate-notes "${prerelease[@]}"
+
+      # A release consumes the -SNAPSHOT of pom.xml, so main moves to the next one. After the
+      # publishes, not before: a bump ahead of a failed deploy would leave main claiming a
+      # release that does not exist. The commit is made on main as it is now, which may have
+      # moved since the tag, and retried if a push races it.
+      - name: Bump to the next development version
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == *-* ]]; then
+            next="${VERSION%%-*}-SNAPSHOT"
+          else
+            IFS=. read -r major minor patch <<< "$VERSION"
+            next="${major}.${minor}.$((patch + 1))-SNAPSHOT"
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch --depth=1 origin main
+            git checkout -B release-bump FETCH_HEAD
+            mvn -B org.codehaus.mojo:versions-maven-plugin:2.22.0:set-property \
+                -Dproperty=revision -DnewVersion="$next" -DgenerateBackupPoms=false
+            grep -q "<revision>${next}</revision>" pom.xml \
+              || { echo "::error::pom.xml does not declare $next" >&2; exit 1; }
+            if git diff --quiet; then
+              echo "main already declares $next"
+              exit 0
+            fi
+            git add pom.xml
+            git commit -m "chore: begin $next"
+            git push origin HEAD:main && exit 0
+            echo "push rejected, retrying ($attempt/3)" >&2
+          done
+          echo "::error::could not push the version bump; main still declares a released version" >&2
+          exit 1
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PUBLISHED: ${{ steps.version.outputs.publish }}
+        run: |
+          {
+            echo "### opendataloader-pdf-accessure $VERSION"
+            echo
+            if [[ "$PUBLISHED" == "true" ]]; then
+              echo "Published \`org.opendataloader:opendataloader-pdf-accessure:$VERSION\` and the GitHub release v$VERSION"
+            else
+              echo "Build check only: nothing published."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

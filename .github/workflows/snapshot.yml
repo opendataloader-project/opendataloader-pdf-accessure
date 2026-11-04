@@ -1,0 +1,57 @@
+name: Snapshot
+
+# Publishes the -SNAPSHOT version of pom.xml on every push to main, so that a consumer can
+# build against unreleased work.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'pom.xml'
+      - '.github/workflows/snapshot.yml'
+      - '.github/maven-settings.xml'
+  workflow_dispatch:
+
+concurrency:
+  group: snapshot-${{ github.ref }}
+  cancel-in-progress: false   # never interrupt a publish mid-upload
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # the Maven registry; the only write this workflow needs
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      # Deploying a release coordinate from main would put content behind a version
+      # nobody tagged.
+      - name: Check the version is a snapshot
+        run: |
+          set -euo pipefail
+          v=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          echo "version: $v"
+          [[ "$v" == *-SNAPSHOT ]] || { echo "::error::pom version '$v' is not a -SNAPSHOT" >&2; exit 1; }
+
+      - name: Verify
+        run: mvn -B clean verify
+
+      - name: Publish to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B deploy -DskipTests --settings .github/maven-settings.xml
+
+      - name: Summary
+        run: |
+          v=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          echo "Published \`org.opendataloader:opendataloader-pdf-accessure:$v\`" >> "$GITHUB_STEP_SUMMARY"
