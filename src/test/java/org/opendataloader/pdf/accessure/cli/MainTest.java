@@ -1,0 +1,125 @@
+/*
+ * Copyright 2025-2026 Hancom Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.opendataloader.pdf.accessure.cli;
+
+import org.apache.commons.cli.CommandLine;
+import org.apache.commons.cli.DefaultParser;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.opendataloader.pdf.accessure.TestPdfs;
+import org.opendataloader.pdf.accessure.api.AccessureConfig;
+import org.opendataloader.pdf.api.Config;
+import org.opendataloader.pdf.api.cli.CLIOptions;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class MainTest {
+
+    @TempDir
+    Path tempDir;
+
+    private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    private PrintStream stdout;
+
+    @BeforeEach
+    void captureStdout() {
+        stdout = System.out;
+        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
+    }
+
+    @AfterEach
+    void restoreStdout() {
+        System.setOut(stdout);
+    }
+
+    @Test
+    void taggedPdfMovesToTheConfigOfAccessure() throws Exception {
+        CommandLine commandLine = new DefaultParser().parse(AccessureOptions.defineOptions(),
+            new String[] {"-f", "json,tagged-pdf", "--formatted-html", "in.pdf"});
+        Config config = CLIOptions.createConfigFromCommandLine(commandLine);
+
+        AccessureConfig accessureConfig = AccessureOptions.applyAllTo(config, commandLine);
+
+        assertThat(accessureConfig.isGenerateTaggedPdf()).isTrue();
+        assertThat(accessureConfig.isGenerateFormattedHtml()).isTrue();
+        assertThat(config.isGenerateTaggedPDF()).isFalse();
+        assertThat(config.isGenerateJSON()).isTrue();
+        assertThat(config.isGenerateHtml()).isFalse();
+    }
+
+    @Test
+    void aFileGetsTheOutputsOfBoth() throws IOException {
+        int exitCode = Main.run(new String[] {"-o", tempDir.toString(), "-f", "markdown,tagged-pdf", "--formatted-html",
+            "--quiet", TestPdfs.LOREM});
+
+        assertThat(exitCode).isZero();
+        assertThat(files()).containsExactly("lorem.html", "lorem.md", "lorem_tagged.pdf");
+        assertThat(Files.readString(tempDir.resolve("lorem.html"))).contains("<style>");
+    }
+
+    @Test
+    void aFolderIsProcessedAndCounted() throws IOException {
+        Path folder = Files.createDirectories(tempDir.resolve("in"));
+        Files.copy(Path.of(TestPdfs.LOREM), folder.resolve("lorem.pdf"));
+        Files.writeString(folder.resolve("notes.txt"), "not a PDF");
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "--quiet", folder.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("Processed 1 PDF file in '" + folder + "'.");
+        assertThat(Files.exists(output.resolve("lorem.json"))).isTrue();
+    }
+
+    @Test
+    void theExitCodesAreThoseOfTheCoreCli() throws IOException {
+        Path text = Files.writeString(tempDir.resolve("notes.txt"), "not a PDF");
+
+        assertThat(Main.run(new String[] {"--no-such-option", TestPdfs.LOREM})).isEqualTo(2);
+        assertThat(Main.run(new String[] {"-f", "nothing", TestPdfs.LOREM})).isEqualTo(2);
+        assertThat(Main.run(new String[] {"--quiet", tempDir.resolve("missing.pdf").toString()})).isEqualTo(1);
+        assertThat(Main.run(new String[] {"--quiet", text.toString()})).isEqualTo(1);
+        assertThat(Main.run(new String[] {"-o", tempDir.toString(), "--quiet", TestPdfs.PASSWORD_PROTECTED}))
+            .isEqualTo(1);
+        assertThat(out.toString(StandardCharsets.UTF_8))
+            .contains("Error: 'notes.txt' is not a PDF file.")
+            .contains("Error: 'password-protected.pdf' is password-protected. Use --password option.");
+    }
+
+    @Test
+    void withoutAnInputTheHelpListsTheOptionOfAccessure() {
+        assertThat(Main.run(new String[0])).isZero();
+
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("--formatted-html").contains("--format");
+    }
+
+    private java.util.List<String> files() throws IOException {
+        try (Stream<Path> list = Files.list(tempDir)) {
+            return list.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList());
+        }
+    }
+}
