@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>org.opendataloader</groupId>
+    <artifactId>opendataloader-pdf-accessure</artifactId>
+    <!-- A release overrides this with -Drevision from the git tag; release.yml then
+         commits the next -SNAPSHOT here. snapshot.yml publishes it on every push to
+         main. -->
+    <version>${revision}</version>
+    <packaging>jar</packaging>
+    <name>OpenDataLoader PDF Accessure</name>
+    <description>Tagged PDF and formatted HTML output on top of opendataloader-pdf-core.</description>
+
+    <properties>
+        <revision>0.1.0-SNAPSHOT</revision>
+        <!-- The release of opendataloader-pdf-core: Java 11, like core. -->
+        <maven.compiler.release>11</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- A released core, which a release of this project requires: the enforcer
+             rule below fails a `-Drevision=N.N.N` build that depends on a -SNAPSHOT.
+             2.5.18 is the first core with the HtmlGenerator hooks that
+             FormattedHtmlGenerator overrides. -->
+        <opendataloader.version>2.5.18</opendataloader.version>
+        <!-- veraPDF and PDFBox come with core, at the versions core pins; they are
+             not declared here, so the two cannot drift apart. -->
+        <!-- The versions core uses, so that one version of each is on the classpath. -->
+        <commons.cli.version>1.11.0</commons.cli.version>
+        <jackson.version>2.22.3</jackson.version>
+        <junit.version>6.1.3</junit.version>
+        <assertj.version>3.27.7</assertj.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.opendataloader</groupId>
+            <artifactId>opendataloader-pdf-core</artifactId>
+            <version>${opendataloader.version}</version>
+        </dependency>
+        <!-- Used directly: the CLI options (commons-cli) and TaggingResult#getHybridTimings
+             (jackson). -->
+        <dependency>
+            <groupId>commons-cli</groupId>
+            <artifactId>commons-cli</artifactId>
+            <version>${commons.cli.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!-- The same repositories as odl-pdfua. The `central` entry overrides the Super
+         POM's, putting it ahead of the others; its id has to stay `central`.
+         checksumPolicy=fail on the non-Central repositories because Maven's default
+         only warns. -->
+    <repositories>
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <repository>
+            <id>vera-dev</id>
+            <name>Vera development</name>
+            <url>https://artifactory.openpreservation.org/artifactory/vera-dev</url>
+            <releases><checksumPolicy>fail</checksumPolicy></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+        <repository>
+            <id>central-snapshots</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+            <releases><enabled>false</enabled></releases>
+            <snapshots><enabled>true</enabled><checksumPolicy>fail</checksumPolicy></snapshots>
+        </repository>
+    </repositories>
+
+    <!-- The thin jar and its pom; the shaded jar is not published. -->
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <url>https://maven.pkg.github.com/opendataloader-project/opendataloader-pdf-accessure</url>
+        </repository>
+    </distributionManagement>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.15.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.6</version>
+                <configuration>
+                    <!-- veraPDF renders page images with AWT. -->
+                    <argLine>-Djava.awt.headless=true</argLine>
+                </configuration>
+            </plugin>
+            <!-- `mvn package` makes two jars:
+                   target/<artifact>-<version>-shaded.jar: the runnable CLI, Main-Class set.
+                   target/<artifact>-<version>.jar: the thin jar, for use as a library;
+                     its dependencies resolve from the pom. This is the jar a deploy
+                     publishes.
+                 The explicit outputFile keeps the thin jar as the main artifact. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <outputFile>${project.build.directory}/${project.artifactId}-${project.version}-shaded.jar</outputFile>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>org.opendataloader.pdf.accessure.cli.Main</mainClass>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- GitHub Packages accepts a release whose pom names a snapshot, so this
+                 rule is what stops one from shipping. It fires on a release build
+                 (-Drevision=N.N.N) only. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.6.3</version>
+                <executions>
+                    <execution>
+                        <id>no-snapshot-dependencies</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <requireReleaseDeps>
+                                    <onlyWhenRelease>true</onlyWhenRelease>
+                                    <message>A release cannot depend on a -SNAPSHOT. Pin opendataloader.version to a released core.</message>
+                                </requireReleaseDeps>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- The deployed pom has ${revision} resolved; a verbatim copy of this file
+                 would carry the development default. `defaults` keeps <dependencies>
+                 and <repositories>, which a consumer needs to resolve core and veraPDF. -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>flatten-maven-plugin</artifactId>
+                <version>1.8.0</version>
+                <configuration>
+                    <flattenMode>defaults</flattenMode>
+                    <updatePomFile>true</updatePomFile>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>flatten</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>flatten</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>flatten-clean</id>
+                        <phase>clean</phase>
+                        <goals><goal>clean</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
