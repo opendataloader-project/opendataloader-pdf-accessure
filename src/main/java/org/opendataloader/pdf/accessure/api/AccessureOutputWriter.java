@@ -39,7 +39,7 @@ public final class AccessureOutputWriter {
     }
 
     /**
-     * Writes the outputs that the two configs select.
+     * Writes the outputs that the two configs ask for. The extraction stays open.
      *
      * <ul>
      *   <li>Tagged PDF: the tagging engine of opendataloader-pdf-core writes it, in its place
@@ -49,32 +49,31 @@ public final class AccessureOutputWriter {
      *   {@code <name>.html}. Formatted HTML is not written to stdout.</li>
      * </ul>
      *
-     * <p>{@code config} is changed while the outputs are written and then set back, so one
-     * config is not for concurrent calls.
-     *
-     * @param inputPdfName    the path of the input PDF
-     * @param extraction      the extraction of that PDF; it stays open
-     * @param config          the options and outputs of core
-     * @param accessureConfig the outputs of this library
-     * @throws IOException if an output cannot be written
+     * <p>{@code config} is changed during the call and then set back, so one config is not for
+     * concurrent calls.
      */
     public static void writeOutputs(String inputPdfName, ExtractionResult extraction, Config config,
                                     AccessureConfig accessureConfig) throws IOException {
+        boolean formattedHtml = accessureConfig.isGenerateFormattedHtml() && !config.isOutputStdout();
         boolean html = config.isGenerateHtml();
         boolean taggedPdf = config.isGenerateTaggedPDF();
-        boolean formattedHtml = accessureConfig.isGenerateFormattedHtml() && !config.isOutputStdout();
         config.setGenerateHtml(html || formattedHtml);
         config.setGenerateTaggedPDF(taggedPdf || accessureConfig.isGenerateTaggedPdf());
         try {
             OutputWriter.writeOutputs(inputPdfName, extraction, config);
             if (formattedHtml) {
-                try (FormattedHtmlGenerator generator = new FormattedHtmlGenerator(new File(inputPdfName), config)) {
-                    generator.writeToHtml(extraction.getContents());
-                }
+                writeFormattedHtml(inputPdfName, extraction, config);
             }
         } finally {
             config.setGenerateHtml(html);
             config.setGenerateTaggedPDF(taggedPdf);
+        }
+    }
+
+    private static void writeFormattedHtml(String inputPdfName, ExtractionResult extraction, Config config)
+            throws IOException {
+        try (FormattedHtmlGenerator generator = new FormattedHtmlGenerator(new File(inputPdfName), config)) {
+            generator.writeToHtml(extraction.getContents());
         }
     }
 }

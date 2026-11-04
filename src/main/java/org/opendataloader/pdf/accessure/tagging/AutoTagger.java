@@ -40,26 +40,18 @@ public final class AutoTagger {
     }
 
     /**
-     * Extracts the contents of a PDF and tags its document.
-     *
-     * @param inputPdf   the path of the PDF
-     * @param config     the extraction options; the output formats are ignored
-     * @param pdfVersion the PDF version to tag for, or null for the version of the document
-     * @return the tagged document; the caller closes it
-     * @throws IOException if the PDF cannot be read or tagged
+     * Extracts the contents of a PDF and tags its document. The output formats of {@code config} are
+     * ignored, and a null {@code pdfVersion} tags for the version of the document. The caller closes
+     * the result.
      */
     public static TaggingResult tag(String inputPdf, Config config, Float pdfVersion) throws IOException {
         return new TaggingResult(org.opendataloader.pdf.api.AutoTagger.tag(inputPdf, config, pdfVersion));
     }
 
     /**
-     * Tags the document of an extraction. Use this to write tagged PDF and other formats from
-     * one extraction. Close the result before the extraction.
-     *
-     * @param extraction the extraction
-     * @param pdfVersion the PDF version to tag for, or null for the version of the document
-     * @return the tagged document; the caller closes it
-     * @throws IOException if the document cannot be tagged
+     * Tags the document of an extraction, to write tagged PDF and other formats from one extraction.
+     * A null {@code pdfVersion} tags for the version of the document. Close the result before the
+     * extraction.
      */
     public static TaggingResult tag(ExtractionResult extraction, Float pdfVersion) throws IOException {
         return new TaggingResult(org.opendataloader.pdf.api.AutoTagger.tag(extraction, pdfVersion));

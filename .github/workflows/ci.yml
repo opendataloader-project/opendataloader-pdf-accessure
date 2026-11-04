@@ -1,6 +1,5 @@
 name: CI
 
-# Pull request verification: `mvn clean verify` builds both jars and runs the tests.
 on:
   pull_request:
     branches: [main]

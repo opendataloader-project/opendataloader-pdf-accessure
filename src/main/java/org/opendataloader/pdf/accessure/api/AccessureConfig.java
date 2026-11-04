@@ -22,36 +22,23 @@ package org.opendataloader.pdf.accessure.api;
  */
 public class AccessureConfig {
 
-    private boolean generateTaggedPdf = false;
-    private boolean generateFormattedHtml = false;
+    private boolean generateTaggedPdf;
+    private boolean generateFormattedHtml;
 
-    /** Whether to write {@code <name>_tagged.pdf}: the PDF with a structure tree. */
+    /** Whether to write {@code <name>_tagged.pdf}, the PDF with a structure tree. An encrypted PDF cannot be tagged. */
     public boolean isGenerateTaggedPdf() {
         return generateTaggedPdf;
     }
 
-    /**
-     * Sets whether to write {@code <name>_tagged.pdf}. An encrypted PDF cannot be tagged.
-     *
-     * @param generateTaggedPdf true to write it
-     */
     public void setGenerateTaggedPdf(boolean generateTaggedPdf) {
         this.generateTaggedPdf = generateTaggedPdf;
     }
 
-    /**
-     * Whether the HTML output is formatted HTML. Formatted HTML is written to
-     * {@code <name>.html}, also when the HTML format is not selected.
-     */
+    /** Whether {@code <name>.html} is formatted HTML. It is written also when the HTML format is not selected. */
     public boolean isGenerateFormattedHtml() {
         return generateFormattedHtml;
     }
 
-    /**
-     * Sets whether the HTML output is formatted HTML (see {@link #isGenerateFormattedHtml()}).
-     *
-     * @param generateFormattedHtml true for formatted HTML
-     */
     public void setGenerateFormattedHtml(boolean generateFormattedHtml) {
         this.generateFormattedHtml = generateFormattedHtml;
     }
