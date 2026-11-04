@@ -35,24 +35,17 @@ public final class AutoTaggingProcessor {
     }
 
     /**
-     * Removes the code points of the Unicode Private Use Areas. PDF/UA-2 (clause 8.4.3.3) does
-     * not allow them in an {@code /Alt} entry.
-     *
-     * @param in the text; may be null
-     * @return the text without them, or {@code in} if it is null or empty
+     * Removes the code points of the Unicode Private Use Areas, which PDF/UA-2 (clause 8.4.3.3) does
+     * not allow in an {@code /Alt} entry. A null or empty {@code in} is returned as it is.
      */
     public static String stripPuaCodePoints(String in) {
         return org.opendataloader.pdf.processors.AutoTaggingProcessor.stripPuaCodePoints(in);
     }
 
     /**
-     * Sets an attribute of a structure element, in the attribute object of {@code owner}. The
-     * element gets an attribute object or an array of them as needed.
-     *
-     * @param structElement  the structure element
-     * @param owner          the owner of the attribute, such as {@code /Layout} or {@code /List}
-     * @param attributeName  the name of the attribute
-     * @param attributeValue the value
+     * Sets an attribute of a structure element, in the attribute object of {@code owner}, such as
+     * {@code /Layout} or {@code /List}. The element gets an attribute object, or an array of them, as
+     * needed.
      */
     public static void addAttributeToStructElem(COSObject structElement, ASAtom owner, ASAtom attributeName,
                                                 COSObject attributeValue) {
@@ -61,12 +54,8 @@ public final class AutoTaggingProcessor {
     }
 
     /**
-     * Writes the ID tree of the structure tree root ({@code /IDTree}) from the IDs of the
-     * structure elements. An empty map writes nothing.
-     *
-     * @param structTreeRoot the structure tree root
-     * @param cosDocument    the document
-     * @param sortedIds      the structure element of each ID, in the order of the IDs
+     * Writes the {@code /IDTree} of the structure tree root from the structure element of each ID, in
+     * the order of the IDs. An empty map writes nothing.
      */
     public static void createIDTree(COSObject structTreeRoot, COSDocument cosDocument,
                                     SortedMap<COSString, COSObject> sortedIds) {

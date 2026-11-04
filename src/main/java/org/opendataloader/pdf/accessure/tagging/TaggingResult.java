@@ -60,12 +60,6 @@ public final class TaggingResult implements AutoCloseable {
         return result.getElementMetadata();
     }
 
-    /**
-     * Saves the tagged document.
-     *
-     * @param outputPath the path of the file to write
-     * @throws IOException if the file cannot be written
-     */
     public void saveTo(String outputPath) throws IOException {
         result.saveTo(outputPath);
     }

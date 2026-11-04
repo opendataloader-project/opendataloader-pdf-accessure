@@ -16,13 +16,11 @@
 
     <properties>
         <revision>0.1.1-SNAPSHOT</revision>
-        <!-- The release of opendataloader-pdf-core: Java 11, like core. -->
+        <!-- Java 11, like core. -->
         <maven.compiler.release>11</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- A released core, which a release of this project requires: the enforcer
-             rule below fails a `-Drevision=N.N.N` build that depends on a -SNAPSHOT.
-             2.5.18 is the first core with the HtmlGenerator hooks that
-             FormattedHtmlGenerator overrides. -->
+        <!-- 2.5.18 is the first core with the HtmlGenerator hooks that FormattedHtmlGenerator
+             overrides. -->
         <opendataloader.version>2.5.18</opendataloader.version>
         <!-- veraPDF and PDFBox come with core, at the versions core pins; they are
              not declared here, so the two cannot drift apart. -->
@@ -66,8 +64,8 @@
         </dependency>
     </dependencies>
 
-    <!-- The same repositories as odl-pdfua. The `central` entry overrides the Super
-         POM's, putting it ahead of the others; its id has to stay `central`.
+    <!-- The `central` entry overrides the Super POM's, putting it ahead of the others; its id
+         has to stay `central`.
          checksumPolicy=fail on the non-Central repositories because Maven's default
          only warns. -->
     <repositories>
@@ -92,7 +90,6 @@
         </repository>
     </repositories>
 
-    <!-- The thin jar and its pom; the shaded jar is not published. -->
     <distributionManagement>
         <repository>
             <id>github</id>
