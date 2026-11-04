@@ -1,8 +1,8 @@
 name: Release
 
 # On a `vN.N.N` tag: publishes the thin jar to the GitHub Packages Maven registry, for use as a
-# library, and makes a GitHub release with the shaded jar, the CLI. Then main moves to the next
-# -SNAPSHOT.
+# library, and makes a GitHub release with generated notes and the source code. Then main moves
+# to the next -SNAPSHOT.
 #
 # A dispatch builds and tests a version and publishes nothing.
 on:
@@ -86,11 +86,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          jar="target/opendataloader-pdf-accessure-${VERSION}-shaded.jar"
-          [[ -f "$jar" ]] || { echo "::error::$jar was not built" >&2; exit 1; }
           prerelease=()
           [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
-          gh release create "v${VERSION}" "$jar" --title "v${VERSION}" --generate-notes "${prerelease[@]}"
+          gh release create "v${VERSION}" --title "v${VERSION}" --generate-notes "${prerelease[@]}"
 
       # A release consumes the -SNAPSHOT of pom.xml, so main moves to the next one. After the
       # publishes, not before: a bump ahead of a failed deploy would leave main claiming a
