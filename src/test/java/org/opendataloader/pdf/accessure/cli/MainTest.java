@@ -32,6 +32,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -57,16 +58,15 @@ class MainTest {
     }
 
     @Test
-    void taggedPdfMovesToTheConfigOfAccessure() throws Exception {
+    void formattedHtmlIsAnOptionOfAccessureAndTaggedPdfAFormatOfCore() throws Exception {
         CommandLine commandLine = new DefaultParser().parse(AccessureOptions.defineOptions(),
             new String[] {"-f", "json,tagged-pdf", "--formatted-html", "in.pdf"});
+
         Config config = CLIOptions.createConfigFromCommandLine(commandLine);
+        AccessureConfig accessureConfig = AccessureOptions.createConfigFromCommandLine(commandLine);
 
-        AccessureConfig accessureConfig = AccessureOptions.applyAllTo(config, commandLine);
-
-        assertThat(accessureConfig.isGenerateTaggedPdf()).isTrue();
         assertThat(accessureConfig.isGenerateFormattedHtml()).isTrue();
-        assertThat(config.isGenerateTaggedPDF()).isFalse();
+        assertThat(config.isGenerateTaggedPDF()).isTrue();
         assertThat(config.isGenerateJSON()).isTrue();
         assertThat(config.isGenerateHtml()).isFalse();
     }
@@ -117,7 +117,7 @@ class MainTest {
         assertThat(out.toString(StandardCharsets.UTF_8)).contains("--formatted-html").contains("--format");
     }
 
-    private java.util.List<String> files() throws IOException {
+    private List<String> files() throws IOException {
         try (Stream<Path> list = Files.list(tempDir)) {
             return list.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList());
         }

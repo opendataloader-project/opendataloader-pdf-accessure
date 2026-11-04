@@ -35,6 +35,7 @@ import org.verapdf.exceptions.InvalidPasswordException;
 import org.verapdf.wcag.algorithms.semanticalgorithms.containers.StaticContainers;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Locale;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -67,7 +68,6 @@ public final class Main {
         }
     }
 
-    /** Whether all files under a path succeeded, and the number of PDF files under it. */
     private static final class PathResult {
         final boolean allSucceeded;
         final int pdfCount;
@@ -78,7 +78,12 @@ public final class Main {
         }
     }
 
-    private Main() {
+    private final Config config;
+    private final AccessureConfig accessureConfig;
+
+    private Main(Config config, AccessureConfig accessureConfig) {
+        this.config = config;
+        this.accessureConfig = accessureConfig;
     }
 
     public static void main(String[] args) {
@@ -88,56 +93,29 @@ public final class Main {
         }
     }
 
-    /**
-     * Runs the command line.
-     *
-     * @param args the arguments
-     * @return the exit code
-     */
     static int run(String[] args) {
         Options options = AccessureOptions.defineOptions();
-        HelpFormatter formatter = new HelpFormatter();
         CommandLine commandLine;
+        Main main;
         try {
             commandLine = new DefaultParser().parse(options, args);
-        } catch (ParseException e) {
-            System.out.println(e.getMessage());
-            formatter.printHelp(HELP, options);
-            return 2;
-        }
-
-        if (commandLine.getArgs().length < 1) {
-            formatter.printHelp(HELP, options);
-            return 0;
-        }
-
-        Config config;
-        AccessureConfig accessureConfig;
-        boolean quiet;
-        try {
-            config = CLIOptions.createConfigFromCommandLine(commandLine);
-            accessureConfig = AccessureOptions.applyAllTo(config, commandLine);
-            quiet = commandLine.hasOption(CLIOptions.QUIET_OPTION) || commandLine.hasOption("quiet");
-        } catch (IllegalArgumentException exception) {
-            System.out.println(exception.getMessage());
-            formatter.printHelp(HELP, options);
-            return 2;
-        }
-        configureLogging(quiet);
-        boolean hasFailure = false;
-        try {
-            for (String argument : commandLine.getArgs()) {
-                if (!processPath(new File(argument), config, accessureConfig, InputSource.CLI_ARGUMENT).allSucceeded) {
-                    hasFailure = true;
-                }
+            if (commandLine.getArgs().length < 1) {
+                printHelp(options);
+                return 0;
             }
-        } catch (EnvironmentNotUsableException exception) {
-            System.out.println("Error: " + exception.getMessage());
-            return 3;
-        } finally {
-            OpenDataLoaderPDF.shutdown();
+            main = new Main(CLIOptions.createConfigFromCommandLine(commandLine),
+                AccessureOptions.createConfigFromCommandLine(commandLine));
+        } catch (ParseException | IllegalArgumentException exception) {
+            System.out.println(exception.getMessage());
+            printHelp(options);
+            return 2;
         }
-        return hasFailure ? 1 : 0;
+        configureLogging(commandLine.hasOption(CLIOptions.QUIET_OPTION) || commandLine.hasOption("quiet"));
+        return main.convertAll(commandLine.getArgs());
+    }
+
+    private static void printHelp(Options options) {
+        new HelpFormatter().printHelp(HELP, options);
     }
 
     private static void configureLogging(boolean quiet) {
@@ -152,18 +130,28 @@ public final class Main {
         LOGGER.setLevel(Level.OFF);
     }
 
-    /**
-     * Processes a file or a folder. A file that is not a PDF is an error on the command line and
-     * is skipped in a folder.
-     */
-    private static PathResult processPath(File file, Config config, AccessureConfig accessureConfig,
-                                          InputSource source) {
+    private int convertAll(String[] paths) {
+        try {
+            boolean allSucceeded = true;
+            for (String path : paths) {
+                allSucceeded &= convertPath(new File(path), InputSource.CLI_ARGUMENT).allSucceeded;
+            }
+            return allSucceeded ? 0 : 1;
+        } catch (EnvironmentNotUsableException exception) {
+            System.out.println("Error: " + exception.getMessage());
+            return 3;
+        } finally {
+            OpenDataLoaderPDF.shutdown();
+        }
+    }
+
+    private PathResult convertPath(File file, InputSource source) {
         if (!file.exists()) {
             LOGGER.log(Level.WARNING, "File or folder " + file.getAbsolutePath() + " not found.");
             return new PathResult(false, 0);
         }
         if (file.isDirectory()) {
-            return processDirectory(file, config, accessureConfig, source);
+            return convertDirectory(file, source);
         }
         if (file.isFile()) {
             boolean isPdf = isPdfFile(file);
@@ -172,56 +160,47 @@ public final class Main {
                     + "' is not a PDF file. Input must be a PDF file or a folder containing PDF files.");
                 return new PathResult(false, 0);
             }
-            return new PathResult(processFile(file, config, accessureConfig, source), isPdf ? 1 : 0);
+            return new PathResult(convertFile(file, source), isPdf ? 1 : 0);
         }
         return new PathResult(true, 0);
     }
 
-    /** Processes the files of a folder; for a folder on the command line, prints how many PDFs it had. */
-    private static PathResult processDirectory(File file, Config config, AccessureConfig accessureConfig,
-                                               InputSource source) {
-        File[] children = file.listFiles();
+    private PathResult convertDirectory(File directory, InputSource source) {
+        File[] children = directory.listFiles();
         if (children == null) {
-            LOGGER.log(Level.WARNING, "Unable to read folder " + file.getAbsolutePath());
+            LOGGER.log(Level.WARNING, "Unable to read folder " + directory.getAbsolutePath());
             return new PathResult(false, 0);
         }
         boolean allSucceeded = true;
         int pdfCount = 0;
         for (File child : children) {
-            PathResult childResult = processPath(child, config, accessureConfig, InputSource.DIRECTORY_CHILD);
-            if (!childResult.allSucceeded) {
-                allSucceeded = false;
-            }
+            PathResult childResult = convertPath(child, InputSource.DIRECTORY_CHILD);
+            allSucceeded &= childResult.allSucceeded;
             pdfCount += childResult.pdfCount;
         }
         if (source == InputSource.CLI_ARGUMENT) {
-            if (pdfCount == 0) {
-                System.out.println("No PDF files found in '" + file.getPath() + "'.");
-            } else {
-                System.out.println("Processed " + pdfCount + " PDF file"
-                    + (pdfCount == 1 ? "" : "s") + " in '" + file.getPath() + "'.");
-            }
+            printPdfCount(directory, pdfCount);
         }
         return new PathResult(allSucceeded, pdfCount);
     }
 
-    /**
-     * Processes one PDF. A file that is not a valid PDF fails the run on the command line and is
-     * skipped in a folder.
-     *
-     * @return true if it succeeded or was skipped
-     */
-    private static boolean processFile(File file, Config config, AccessureConfig accessureConfig,
-                                       InputSource source) {
+    private static void printPdfCount(File directory, int pdfCount) {
+        if (pdfCount == 0) {
+            System.out.println("No PDF files found in '" + directory.getPath() + "'.");
+        } else {
+            System.out.println("Processed " + pdfCount + " PDF file"
+                + (pdfCount == 1 ? "" : "s") + " in '" + directory.getPath() + "'.");
+        }
+    }
+
+    /** False when the file failed; a file skipped as not a PDF did not fail. */
+    private boolean convertFile(File file, InputSource source) {
         if (!isPdfFile(file)) {
             LOGGER.log(Level.FINE, "Skipping non-PDF file " + file.getAbsolutePath());
             return true;
         }
         try {
-            String path = file.getAbsolutePath();
-            try (ExtractionResult extraction = DocumentProcessor.extractContents(path, config)) {
-                AccessureOutputWriter.writeOutputs(path, extraction, config, accessureConfig);
-            }
+            convert(file.getAbsolutePath());
             return true;
         } catch (InvalidPdfFileException invalid) {
             if (source == InputSource.CLI_ARGUMENT) {
@@ -231,11 +210,7 @@ public final class Main {
             LOGGER.log(Level.WARNING, invalid.getMessage() + " Skipping.");
             return true;
         } catch (InvalidPasswordException exception) {
-            String password = config.getPassword();
-            String message = (password == null || password.isEmpty())
-                ? "Error: '" + file.getName() + "' is password-protected. Use --password option."
-                : "Error: Incorrect password for '" + file.getName() + "'.";
-            System.out.println(message);
+            System.out.println(passwordError(file));
             return false;
         } catch (EncryptedTaggedPdfNotSupportedException exception) {
             System.out.println("Error: " + exception.getMessage());
@@ -254,10 +229,20 @@ public final class Main {
         }
     }
 
-    private static boolean isPdfFile(File file) {
-        if (!file.isFile()) {
-            return false;
+    private void convert(String pdfPath) throws IOException {
+        try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, config)) {
+            AccessureOutputWriter.writeOutputs(pdfPath, extraction, config, accessureConfig);
         }
-        return file.getName().toLowerCase(Locale.ROOT).endsWith(".pdf");
+    }
+
+    private String passwordError(File file) {
+        String password = config.getPassword();
+        return password == null || password.isEmpty()
+            ? "Error: '" + file.getName() + "' is password-protected. Use --password option."
+            : "Error: Incorrect password for '" + file.getName() + "'.";
+    }
+
+    private static boolean isPdfFile(File file) {
+        return file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".pdf");
     }
 }
