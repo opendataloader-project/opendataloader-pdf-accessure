@@ -194,6 +194,10 @@ run to run ([verification/compare.py](verification/compare.py)):
 | B: every other output (`--format json,markdown,html,text,pdf,tagged-pdf`, HTML options, `--use-struct-tree`, `--pages`, `--markdown-with-html`) against the core release in `pom.xml` | the same |
 | C: with `--formatted-html` and every other format, the files that are not HTML against core | the same |
 
+Core writes the layers of an annotated PDF (`--format pdf`) in no fixed order, which moves their
+object numbers from run to run. `compare.py` compares an annotated PDF as its objects, with each
+layer named by its `/Name`, so that two runs of one jar compare equal.
+
 ```bash
 verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar \
   core-cli.jar reference-cli.jar <corpus> <out>
