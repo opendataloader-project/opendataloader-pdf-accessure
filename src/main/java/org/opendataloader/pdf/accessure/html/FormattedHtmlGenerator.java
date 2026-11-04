@@ -48,6 +48,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Writes HTML that keeps the layout of the PDF: each element is placed at its position on the
@@ -62,22 +63,15 @@ import java.util.Objects;
  */
 public class FormattedHtmlGenerator extends HtmlGenerator {
 
-    private static final ThreadLocal<DecimalFormat> FORMATTER = ThreadLocal.withInitial(() ->
+    private static final ThreadLocal<DecimalFormat> THREE_DECIMALS = ThreadLocal.withInitial(() ->
         new DecimalFormat("#0.000", DecimalFormatSymbols.getInstance(Locale.ROOT)));
 
-    /** The font size of text without a font size of its own, in pixels. */
-    protected static final double DEFAULT_FONT_SIZE = 16.0;
-    /** The font weight of text without a font weight of its own. */
-    protected static final int DEFAULT_FONT_WEIGHT = 400;
-    /** The border width of a table, in pixels, as {@code <table border="1">} writes it. */
-    protected static final int TABLE_BORDER = 1;
+    private static final double DEFAULT_FONT_SIZE_PX = 16.0;
+    private static final int DEFAULT_FONT_WEIGHT = 400;
+    private static final int TABLE_BORDER_PX = 1;
 
-    private static final String EMPTY_STRING = "";
-
-    /** The elements that hold the element being written; the innermost is first. */
-    private final Deque<IObject> nestedObjects = new ArrayDeque<>();
-    /** The height of the pages up to and including the current page, in points. */
-    private double pagesHeight = 0.0;
+    private final Deque<IObject> containers = new ArrayDeque<>();
+    private double stackedPagesHeight = 0.0;
 
     /**
      * Creates the generator. It writes {@code <name>.html} in the output folder of the config.
@@ -93,51 +87,37 @@ public class FormattedHtmlGenerator extends HtmlGenerator {
     @Override
     protected void writeHeadContent() throws IOException {
         htmlWriter.write("<style>\n");
-        writeStyleRule("ul, p, h1, h2, h3, h4, h5, h6, table, figcaption, img, li, figure",
-            FormattedHtmlSyntax.HTML_POSITION_ABSOLUTE_PROPERTY,
-            FormattedHtmlSyntax.HTML_ZERO_MARGIN_PROPERTY,
-            FormattedHtmlSyntax.HTML_DEFAULT_FONT_WEIGHT_PROPERTY,
-            FormattedHtmlSyntax.HTML_WHITE_SPACE_PROPERTY,
-            FormattedHtmlSyntax.HTML_DEFAULT_LINE_HEIGHT_PROPERTY);
-        writeStyleRule("ul",
-            FormattedHtmlSyntax.HTML_LIST_STYLE_TYPE_NONE_PROPERTY,
-            FormattedHtmlSyntax.HTML_PADDING_ZERO_PROPERTY,
-            FormattedHtmlSyntax.HTML_WIDTH_100_PROPERTY);
-        writeStyleRule("table", FormattedHtmlSyntax.HTML_BORDER_COLLAPSE_PROPERTY);
-        writeStyleRule("td, th",
-            FormattedHtmlSyntax.HTML_ZERO_MARGIN_PROPERTY,
-            FormattedHtmlSyntax.HTML_PADDING_ZERO_PROPERTY);
-        writeStyleRule("span", FormattedHtmlSyntax.HTML_DEFAULT_FONT_WEIGHT_PROPERTY);
+        writeRule("ul, p, h1, h2, h3, h4, h5, h6, table, figcaption, img, li, figure",
+            Css.POSITION_ABSOLUTE, Css.MARGIN_ZERO, Css.FONT_WEIGHT_NORMAL, Css.NO_WRAP, Css.LINE_HEIGHT_ONE);
+        writeRule("ul", Css.LIST_STYLE_NONE, Css.PADDING_ZERO, Css.WIDTH_FULL);
+        writeRule("table", Css.BORDER_COLLAPSE);
+        writeRule("td, th", Css.MARGIN_ZERO, Css.PADDING_ZERO);
+        writeRule("span", Css.FONT_WEIGHT_NORMAL);
         htmlWriter.write("</style>\n");
     }
 
-    private void writeStyleRule(String selector, String... declarations) throws IOException {
-        htmlWriter.write(String.format(FormattedHtmlSyntax.HTML_STYLE_TAG_ENTRY_OPENING, selector));
+    private void writeRule(String selector, String... declarations) throws IOException {
+        htmlWriter.write(String.format(Css.RULE_START, selector));
         for (String declaration : declarations) {
-            htmlWriter.write(String.format(FormattedHtmlSyntax.HTML_STYLE_TAG_ENTRY_VALUE, declaration));
+            htmlWriter.write(String.format(Css.RULE_DECLARATION, declaration));
         }
-        htmlWriter.write(FormattedHtmlSyntax.HTML_STYLE_TAG_ENTRY_CLOSING);
+        htmlWriter.write(Css.RULE_END);
     }
 
     @Override
     protected void startPage(int pageNumber) {
-        pagesHeight += pageBox(pageNumber).getHeight();
+        stackedPagesHeight += pageBox(pageNumber).getHeight();
     }
 
-    /** Writes the separator centered at the top of the page. */
     @Override
     protected void writePageSeparator(int pageNumber) throws IOException {
         if (htmlPageSeparator.isEmpty()) {
             return;
         }
-        String style = String.format(FormattedHtmlSyntax.HTML_TOP_PROPERTY, px(pagesHeight))
-            + String.format(FormattedHtmlSyntax.HTML_WIDTH_PROPERTY, px(pageBox(pageNumber).getWidth()))
-            + String.format(FormattedHtmlSyntax.HTML_TEXT_ALIGNMENT_PROPERTY,
-                TextAlignment.CENTER.name().toLowerCase(Locale.ROOT));
+        String style = top(stackedPagesHeight) + width(pageBox(pageNumber).getWidth())
+            + String.format(Css.TEXT_ALIGN, "center");
         htmlWriter.write(startTag(HtmlSyntax.HTML_PARAGRAPH_TAG, styleAttribute(style)));
-        htmlWriter.write(htmlPageSeparator.contains(Config.PAGE_NUMBER_STRING)
-            ? htmlPageSeparator.replace(Config.PAGE_NUMBER_STRING, String.valueOf(pageNumber + 1))
-            : htmlPageSeparator);
+        htmlWriter.write(htmlPageSeparator.replace(Config.PAGE_NUMBER_STRING, String.valueOf(pageNumber + 1)));
         htmlWriter.write(HtmlSyntax.HTML_PARAGRAPH_CLOSE_TAG);
         htmlWriter.write(HtmlSyntax.HTML_LINE_BREAK);
     }
@@ -149,269 +129,269 @@ public class FormattedHtmlGenerator extends HtmlGenerator {
 
     @Override
     protected void enterContainer(IObject container) {
-        nestedObjects.push(container);
+        containers.push(container);
     }
 
     @Override
     protected void leaveContainer(IObject container) {
-        nestedObjects.pop();
+        containers.pop();
     }
 
     @Override
     protected String getListAttributes(BaseObject list) {
-        return styleAttribute(getPositionProperty(list, false));
+        return styleAttribute(position(list));
     }
 
-    /**
-     * The offset of the item in its list. Without vertical text, an item is placed below the
-     * items before it: by the distance from the top of the first item to the top of this one.
-     * Vertical text is placed along the x axis instead.
-     */
+    /** An item is below the items before it; a list of vertical text runs along the x axis instead. */
     @Override
     protected String getListItemAttributes(List<? extends IObject> items, int index) {
-        IObject list = nestedObjects.peek();
-        double nestedItemsHeight = getNestedItemsHeight(items, index);
-        boolean isFirstListItem = index == 0;
+        double offset = offsetFromFirstItem(items, index);
         IObject item = items.get(index);
-        String itemStyle = EMPTY_STRING;
-        if (item instanceof TextBlock && list != null) {
-            TextBlock block = (TextBlock) item;
-            TextChunk firstChunk = block.getFirstLine().getFirstTextChunk();
-            if (firstChunk.isBottomUpVerticalText()) {
-                itemStyle += String.format(FormattedHtmlSyntax.HTML_TOP_PROPERTY, px(list.getHeight() - block.getWidth()));
-                itemStyle += String.format(FormattedHtmlSyntax.HTML_LEFT_PROPERTY, px(nestedItemsHeight));
-            } else if (firstChunk.isUpBottomVerticalText()) {
-                if (isFirstListItem) {
-                    itemStyle += String.format(FormattedHtmlSyntax.HTML_LEFT_PROPERTY, px(list.getWidth() - block.getWidth()));
-                } else {
-                    itemStyle += String.format(FormattedHtmlSyntax.HTML_LEFT_PROPERTY, px(nestedItemsHeight));
-                }
-            }
+        String style = item instanceof TextBlock
+            ? verticalTextItemPosition((TextBlock) item, containers.peek(), offset, index == 0)
+            : "";
+        if (style.isEmpty() && offset != 0.0) {
+            style = top(offset);
         }
-        if (itemStyle.isEmpty() && nestedItemsHeight != 0.0) {
-            itemStyle = String.format(FormattedHtmlSyntax.HTML_TOP_PROPERTY, px(nestedItemsHeight));
-        }
-        return itemStyle.isEmpty() ? EMPTY_STRING : styleAttribute(itemStyle);
+        return style.isEmpty() ? "" : styleAttribute(style);
     }
 
-    /**
-     * The distance of the item from the first item of its list, in points. A list item and a
-     * table of contents item are text blocks; an inner table of contents adds no distance.
-     */
-    private static double getNestedItemsHeight(List<? extends IObject> items, int index) {
-        double nestedItemsHeight = 0.0;
-        for (int i = 0; i < index; i++) {
-            IObject item = items.get(i);
-            IObject next = items.get(i + 1);
-            if (item instanceof TextBlock && next instanceof TextBlock) {
-                nestedItemsHeight = calculateNestedItemsHeight((TextBlock) item, (TextBlock) next, nestedItemsHeight,
-                    i == 0);
-            }
-        }
-        return nestedItemsHeight;
-    }
-
-    private static double calculateNestedItemsHeight(TextBlock block, TextBlock nextBlock, double nestedListHeight,
-                                                     boolean isFirstListItem) {
-        TextChunk firstChunk = block.getFirstLine().getFirstTextChunk();
+    private static String verticalTextItemPosition(TextBlock item, IObject list, double offset, boolean first) {
+        TextChunk firstChunk = item.getFirstLine().getFirstTextChunk();
         if (firstChunk.isBottomUpVerticalText()) {
-            return nestedListHeight + nextBlock.getLeftX() - block.getLeftX();
-        } else if (firstChunk.isUpBottomVerticalText()) {
-            if (isFirstListItem) {
-                return nestedListHeight;
-            }
-            return nestedListHeight + nextBlock.getRightX() - block.getRightX();
+            return top(list.getHeight() - item.getWidth()) + left(offset);
         }
-        return nestedListHeight + block.getTopY() - nextBlock.getTopY();
+        if (firstChunk.isUpBottomVerticalText()) {
+            return left(first ? list.getWidth() - item.getWidth() : offset);
+        }
+        return "";
+    }
+
+    /** In points. An inner table of contents is not a text block and adds nothing. */
+    private static double offsetFromFirstItem(List<? extends IObject> items, int index) {
+        double offset = 0.0;
+        for (int i = 0; i < index; i++) {
+            if (items.get(i) instanceof TextBlock && items.get(i + 1) instanceof TextBlock) {
+                offset = offsetOfNext((TextBlock) items.get(i), (TextBlock) items.get(i + 1), offset, i == 0);
+            }
+        }
+        return offset;
+    }
+
+    private static double offsetOfNext(TextBlock item, TextBlock next, double offset, boolean first) {
+        TextChunk firstChunk = item.getFirstLine().getFirstTextChunk();
+        if (firstChunk.isBottomUpVerticalText()) {
+            return offset + next.getLeftX() - item.getLeftX();
+        }
+        if (firstChunk.isUpBottomVerticalText()) {
+            return first ? offset : offset + next.getRightX() - item.getRightX();
+        }
+        return offset + item.getTopY() - next.getTopY();
     }
 
     @Override
-    protected String getListItemTextAttributes(TextBlock block) {
-        String style = String.format(FormattedHtmlSyntax.HTML_WIDTH_PROPERTY, px(block.getWidth()))
-            + String.format(FormattedHtmlSyntax.HTML_FONT_SIZE_PROPERTY, px(block.getMostCommonFontSize()));
-        TextChunk firstChunk = block.getFirstLine().getFirstTextChunk();
-        style += getLineHeightProperty(block.getLinesNumber(),
-            heightOfLines(block.getFirstLine(), block.getLastLine()), block.getFontSize());
-        style += getRotationProperty(firstChunk);
-        return styleAttribute(style);
+    protected String getListItemTextAttributes(TextBlock item) {
+        return styleAttribute(width(item.getWidth()) + fontSize(item.getMostCommonFontSize())
+            + lineHeight(item.getLinesNumber(), textHeight(item.getFirstLine(), item.getLastLine()), item.getFontSize())
+            + rotation(item.getFirstLine().getFirstTextChunk()));
     }
 
     @Override
     protected String getTextNodeAttributes(SemanticTextNode node) {
         TextChunk firstChunk = node.getFirstLine().getFirstTextChunk();
-        String style = getPositionProperty(node, firstChunk.isBottomUpVerticalText()) + getTextAlignmentProperty(node)
-            + String.format(FormattedHtmlSyntax.HTML_WIDTH_PROPERTY, px(node.getWidth()))
-            + String.format(FormattedHtmlSyntax.HTML_FONT_SIZE_PROPERTY, px(node.getFontSize()));
-        style += getLineHeightProperty(node.getLinesNumber(),
-            heightOfLines(node.getFirstLine(), node.getLastLine()), node.getFontSize());
-        style += getRotationProperty(firstChunk);
-        return styleAttribute(style);
+        return styleAttribute(position(node, rotationShift(node, firstChunk)) + textAlign(node)
+            + width(node.getWidth()) + fontSize(node.getFontSize())
+            + lineHeight(node.getLinesNumber(), textHeight(node.getFirstLine(), node.getLastLine()), node.getFontSize())
+            + rotation(firstChunk));
+    }
+
+    /** Bottom-up text is rotated about its center, which moves its top by its height less its width. */
+    private static double rotationShift(SemanticTextNode node, TextChunk firstChunk) {
+        return firstChunk.isBottomUpVerticalText() ? node.getHeight() - node.getWidth() : 0;
     }
 
     @Override
     protected String getImageAttributes(BaseObject image) {
-        return styleAttribute(getObjectStyle(image));
+        return styleAttribute(placement(image));
     }
 
     @Override
     protected String getFormulaAttributes(SemanticFormula formula) {
-        return styleAttribute(FormattedHtmlSyntax.HTML_POSITION_ABSOLUTE_PROPERTY + getObjectStyle(formula));
+        return styleAttribute(Css.POSITION_ABSOLUTE + placement(formula));
     }
 
     @Override
     protected String getTableAttributes(TableBorder table) {
-        return styleAttribute(getObjectStyle(table)
-            + String.format(FormattedHtmlSyntax.HTML_HEIGHT_PROPERTY, px(table.getHeight())));
+        return styleAttribute(placement(table) + height(table.getHeight()));
     }
 
     @Override
     protected String getCellAttributes(TableBorderCell cell) {
-        return styleAttribute(String.format(FormattedHtmlSyntax.HTML_WIDTH_PROPERTY, px(cell.getWidth()))
-            + String.format(FormattedHtmlSyntax.HTML_HEIGHT_PROPERTY,
-                FORMATTER.get().format(convertPtToPx(cell.getHeight()) - TABLE_BORDER)));
+        return styleAttribute(width(cell.getWidth())
+            + String.format(Css.HEIGHT, threeDecimals(toPixels(cell.getHeight()) - TABLE_BORDER_PX)));
     }
 
-    /** The lines, each with the style of its chunks, ending with {@code <br>} but the last. */
     @Override
     protected String getTextFromLines(List<TextLine> lines) {
         TextLinks.OpenLink link = new TextLinks.OpenLink();
-        return closeLink(textOfLines(lines, link, false), link);
+        return closeLink(textOfLines(lines, link, FormattedHtmlGenerator::textStyle), link);
     }
 
-    /**
-     * The text of each block of the node, as {@link #getTextFromLines} writes it; the blocks are
-     * apart by the line end of plain text. The text of a heading always has its font size.
-     */
+    /** The blocks of the node are apart by the line end of plain text. */
     @Override
     protected String getTextFromTextNode(SemanticTextNode node) {
-        boolean heading = node instanceof SemanticHeading;
+        Function<TextChunk, String> style = node instanceof SemanticHeading
+            ? FormattedHtmlGenerator::headingTextStyle
+            : FormattedHtmlGenerator::textStyle;
         TextLinks.OpenLink link = new TextLinks.OpenLink();
-        StringBuilder stringBuilder = new StringBuilder();
+        StringBuilder text = new StringBuilder();
         for (TextColumn column : node.getColumns()) {
             List<TextBlock> blocks = column.getBlocks();
             for (int i = 0; i < blocks.size() - 1; i++) {
-                stringBuilder.append(textOfLines(blocks.get(i).getLines(), link, heading));
-                TextChunkUtils.formatLineEnd(stringBuilder);
+                text.append(textOfLines(blocks.get(i).getLines(), link, style));
+                TextChunkUtils.formatLineEnd(text);
             }
-            stringBuilder.append(textOfLines(blocks.get(blocks.size() - 1).getLines(), link, heading));
+            text.append(textOfLines(blocks.get(blocks.size() - 1).getLines(), link, style));
         }
-        return closeLink(stringBuilder.toString(), link);
+        return closeLink(text.toString(), link);
     }
 
-    /** The lines in a builder of their own: a link that goes on from the lines before ends at its start. */
-    private static String textOfLines(List<TextLine> lines, TextLinks.OpenLink link, boolean heading) {
-        StringBuilder stringBuilder = new StringBuilder();
+    /** A builder of their own, as core writes a block: a link open from the lines before ends at its start. */
+    private static String textOfLines(List<TextLine> lines, TextLinks.OpenLink link, Function<TextChunk, String> style) {
+        StringBuilder text = new StringBuilder();
         for (int i = 0; i < lines.size() - 1; i++) {
-            getTextFromLineForHTML(lines.get(i), stringBuilder, link, chunk -> getTextStyle(chunk, heading));
-            stringBuilder.append(HtmlSyntax.HTML_LINE_BREAK_TAG);
+            getTextFromLineForHTML(lines.get(i), text, link, style);
+            text.append(HtmlSyntax.HTML_LINE_BREAK_TAG);
         }
-        getTextFromLineForHTML(lines.get(lines.size() - 1), stringBuilder, link, chunk -> getTextStyle(chunk, heading));
-        return stringBuilder.toString();
+        getTextFromLineForHTML(lines.get(lines.size() - 1), text, link, style);
+        return text.toString();
     }
 
     private static String closeLink(String text, TextLinks.OpenLink link) {
         if (link.getUri() == null) {
             return text;
         }
-        StringBuilder stringBuilder = new StringBuilder(text);
-        closeLink(link, stringBuilder);
-        return stringBuilder.toString();
+        StringBuilder closed = new StringBuilder(text);
+        closeLink(link, closed);
+        return closed.toString();
     }
 
     /**
-     * The CSS declarations of a chunk: its text decoration, font family, style, vertical
-     * alignment, size, color and weight. The size, color and weight are left out at their
-     * defaults (16px, black, 400); the text of a heading always has its size.
+     * The CSS declarations of a chunk outside a heading: its text decoration, font family, style,
+     * vertical alignment, and its size, color and weight unless they are the defaults (16px,
+     * black, 400).
      *
-     * @param chunk   the chunk
-     * @param heading whether the chunk is in a heading
+     * @param chunk the chunk
      * @return the declarations, or an empty string
      */
-    public static String getTextStyle(TextChunk chunk, boolean heading) {
-        StringBuilder style = new StringBuilder();
-        if (chunk.getIsStrikethroughText() || chunk.getIsUnderlinedText()) {
-            style.append(String.format(HtmlSyntax.HTML_TEXT_DECORATION_STYLE_PROPERTY,
-                (chunk.getIsStrikethroughText() ? HtmlSyntax.HTML_STRIKETHROUGH_VALUE : "") +
-                    (chunk.getIsUnderlinedText() ? HtmlSyntax.HTML_UNDERLINE_VALUE : "")));
-        }
-        String fontFamily = ChunkParser.fontNameToFontFamilyMap.get(chunk.getFontName());
-        if (fontFamily != null) {
-            style.append(String.format(FormattedHtmlSyntax.HTML_FONT_FAMILY_PROPERTY, fontFamily));
-        }
-        if (chunk.isItalic()) {
-            style.append(FormattedHtmlSyntax.HTML_ITALIC_STYLE_PROPERTY);
-        }
-        if (chunk.getTextFormat() == TextFormat.SUBSCRIPT) {
-            style.append(FormattedHtmlSyntax.HTML_VERTICAL_ALIGN_SUB_PROPERTY);
-        } else if (chunk.getTextFormat() == TextFormat.SUPERSCRIPT) {
-            style.append(FormattedHtmlSyntax.HTML_VERTICAL_ALIGN_SUPER_PROPERTY);
-        }
-        double fontSizeInPx = convertPtToPx(chunk.getFontSize());
-        if (!NodeUtils.areCloseNumbers(fontSizeInPx, DEFAULT_FONT_SIZE) || heading) {
-            style.append(String.format(FormattedHtmlSyntax.HTML_FONT_SIZE_PROPERTY,
-                FORMATTER.get().format(fontSizeInPx)));
-        }
-        Color color = chunk.getTextColor();
-        if (color != null && (color.getRGB() & 0x00FFFFFF) != (Color.BLACK.getRGB() & 0x00FFFFFF)) {
-            style.append(String.format(FormattedHtmlSyntax.HTML_FONT_COLOR_PROPERTY,
-                color.getRed(), color.getGreen(), color.getBlue()));
-        }
-        int fontWeight = chunk.getRoundedFontWeight();
-        if (fontWeight != DEFAULT_FONT_WEIGHT) {
-            style.append(String.format(FormattedHtmlSyntax.HTML_FONT_WEIGHT_PROPERTY, fontWeight));
-        }
-        return style.toString();
-    }
-
-    private String getObjectStyle(BaseObject object) {
-        return getPositionProperty(object, false)
-            + String.format(FormattedHtmlSyntax.HTML_WIDTH_PROPERTY, px(object.getWidth()));
+    public static String textStyle(TextChunk chunk) {
+        return textStyle(chunk, hasDefaultFontSize(chunk) ? "" : fontSize(chunk.getFontSize()));
     }
 
     /**
-     * The top and left of the object in the element that holds it, or in the stacked pages.
-     * Bottom-up vertical text is rotated about its center, so its top moves by the difference
-     * of its height and width.
+     * The CSS declarations of a chunk in a heading: those of {@link #textStyle(TextChunk)}, with the
+     * font size also at its default.
+     *
+     * @param chunk the chunk
+     * @return the declarations
      */
-    private String getPositionProperty(BaseObject object, boolean isBottomUpText) {
-        IObject holder = nestedObjects.peek();
-        double top = (holder == null ? pagesHeight : holder.getTopY()) - object.getTopY()
-            + (isBottomUpText ? object.getHeight() - object.getWidth() : 0);
-        double left = holder == null ? object.getLeftX() : object.getLeftX() - holder.getLeftX();
-        return String.format(FormattedHtmlSyntax.HTML_TOP_PROPERTY, px(top))
-            + String.format(FormattedHtmlSyntax.HTML_LEFT_PROPERTY, px(left));
+    public static String headingTextStyle(TextChunk chunk) {
+        return textStyle(chunk, fontSize(chunk.getFontSize()));
     }
 
-    private static String getTextAlignmentProperty(SemanticTextNode node) {
-        TextAlignment textAlignment = node.getColumns().get(0).getBlocks().get(0).getTextAlignment();
-        if (textAlignment == null || textAlignment == TextAlignment.LEFT) {
-            return EMPTY_STRING;
+    private static String textStyle(TextChunk chunk, String fontSize) {
+        return decoration(chunk) + fontFamily(chunk) + italic(chunk) + verticalAlign(chunk)
+            + fontSize + color(chunk) + fontWeight(chunk);
+    }
+
+    private static String decoration(TextChunk chunk) {
+        return HtmlGenerator.getTextStyle(chunk);
+    }
+
+    private static String fontFamily(TextChunk chunk) {
+        String fontFamily = ChunkParser.fontNameToFontFamilyMap.get(chunk.getFontName());
+        return fontFamily == null ? "" : String.format(Css.FONT_FAMILY, fontFamily);
+    }
+
+    private static String italic(TextChunk chunk) {
+        return chunk.isItalic() ? Css.ITALIC : "";
+    }
+
+    private static String verticalAlign(TextChunk chunk) {
+        if (chunk.getTextFormat() == TextFormat.SUBSCRIPT) {
+            return Css.VERTICAL_ALIGN_SUB;
         }
-        return String.format(FormattedHtmlSyntax.HTML_TEXT_ALIGNMENT_PROPERTY,
-            textAlignment.name().toLowerCase(Locale.ROOT));
-    }
-
-    private static String getLineHeightProperty(int linesNumber, double height, double fontSize) {
-        if (linesNumber > 1) {
-            double lineHeight = height / linesNumber / fontSize;
-            if (lineHeight != 0.0) {
-                return String.format(FormattedHtmlSyntax.HTML_LINE_HEIGHT_PROPERTY, FORMATTER.get().format(lineHeight));
-            }
+        if (chunk.getTextFormat() == TextFormat.SUPERSCRIPT) {
+            return Css.VERTICAL_ALIGN_SUPER;
         }
-        return EMPTY_STRING;
+        return "";
     }
 
-    private static String getRotationProperty(TextChunk chunk) {
+    private static boolean hasDefaultFontSize(TextChunk chunk) {
+        return NodeUtils.areCloseNumbers(toPixels(chunk.getFontSize()), DEFAULT_FONT_SIZE_PX);
+    }
+
+    private static String color(TextChunk chunk) {
+        Color color = chunk.getTextColor();
+        if (color == null || isBlack(color)) {
+            return "";
+        }
+        return String.format(Css.COLOR, color.getRed(), color.getGreen(), color.getBlue());
+    }
+
+    private static boolean isBlack(Color color) {
+        return (color.getRGB() & 0x00FFFFFF) == (Color.BLACK.getRGB() & 0x00FFFFFF);
+    }
+
+    private static String fontWeight(TextChunk chunk) {
+        int fontWeight = chunk.getRoundedFontWeight();
+        return fontWeight == DEFAULT_FONT_WEIGHT ? "" : String.format(Css.FONT_WEIGHT, fontWeight);
+    }
+
+    private String placement(BaseObject object) {
+        return position(object) + width(object.getWidth());
+    }
+
+    private String position(BaseObject object) {
+        return position(object, 0);
+    }
+
+    /** The top and left of the object in its container, or in the stacked pages. */
+    private String position(BaseObject object, double topShift) {
+        IObject container = containers.peek();
+        double top = (container == null ? stackedPagesHeight : container.getTopY()) - object.getTopY() + topShift;
+        double left = container == null ? object.getLeftX() : object.getLeftX() - container.getLeftX();
+        return top(top) + left(left);
+    }
+
+    private static String textAlign(SemanticTextNode node) {
+        TextAlignment alignment = node.getColumns().get(0).getBlocks().get(0).getTextAlignment();
+        if (alignment == null || alignment == TextAlignment.LEFT) {
+            return "";
+        }
+        return String.format(Css.TEXT_ALIGN, alignment.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static String lineHeight(int linesNumber, double textHeight, double fontSize) {
+        if (linesNumber <= 1) {
+            return "";
+        }
+        double lineHeight = textHeight / linesNumber / fontSize;
+        return lineHeight == 0.0 ? "" : String.format(Css.LINE_HEIGHT, threeDecimals(lineHeight));
+    }
+
+    private static String rotation(TextChunk chunk) {
         if (chunk.isBottomUpVerticalText()) {
-            return String.format(FormattedHtmlSyntax.HTML_TRANSFORM_ROTATE_PROPERTY, 270);
-        } else if (chunk.isUpBottomVerticalText()) {
-            return String.format(FormattedHtmlSyntax.HTML_TRANSFORM_ROTATE_PROPERTY, 90);
+            return String.format(Css.ROTATE, 270);
         }
-        return EMPTY_STRING;
+        if (chunk.isUpBottomVerticalText()) {
+            return String.format(Css.ROTATE, 90);
+        }
+        return "";
     }
 
-    /** The extent of the lines across the text direction, from the first line to the baseline of the last. */
-    private static double heightOfLines(TextLine firstLine, TextLine lastLine) {
+    /** Across the text direction, from the top of the first line to the baseline of the last. */
+    private static double textHeight(TextLine firstLine, TextLine lastLine) {
         TextChunk firstChunk = firstLine.getFirstTextChunk();
         if (firstChunk.isUpBottomVerticalText()) {
             return firstLine.getRightX() - lastLine.getLeftX();
@@ -422,17 +402,40 @@ public class FormattedHtmlGenerator extends HtmlGenerator {
         return firstLine.getTopY() - lastLine.getBaseLine();
     }
 
-    private static String styleAttribute(String style) {
-        return String.format(HtmlSyntax.HTML_STYLE_ATTRIBUTE, style.trim());
+    private static String styleAttribute(String declarations) {
+        return String.format(HtmlSyntax.HTML_STYLE_ATTRIBUTE, declarations.trim());
     }
 
-    /** Points to CSS pixels: 72 points and 96 pixels are an inch. */
-    private static double convertPtToPx(double sizeInPt) {
-        return sizeInPt * 4.0 / 3.0;
+    private static String top(double points) {
+        return String.format(Css.TOP, pixels(points));
     }
 
-    /** The length in points, as CSS pixels with three decimals. */
-    private static String px(double sizeInPt) {
-        return FORMATTER.get().format(convertPtToPx(sizeInPt));
+    private static String left(double points) {
+        return String.format(Css.LEFT, pixels(points));
+    }
+
+    private static String width(double points) {
+        return String.format(Css.WIDTH, pixels(points));
+    }
+
+    private static String height(double points) {
+        return String.format(Css.HEIGHT, pixels(points));
+    }
+
+    private static String fontSize(double points) {
+        return String.format(Css.FONT_SIZE, pixels(points));
+    }
+
+    private static String pixels(double points) {
+        return threeDecimals(toPixels(points));
+    }
+
+    /** 72 points and 96 pixels are an inch. Kept as {@code * 4 / 3}, which rounds differently from {@code * 96 / 72}. */
+    private static double toPixels(double points) {
+        return points * 4.0 / 3.0;
+    }
+
+    private static String threeDecimals(double value) {
+        return THREE_DECIMALS.get().format(value);
     }
 }

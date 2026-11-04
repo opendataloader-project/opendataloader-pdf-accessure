@@ -29,35 +29,26 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The style of each chunk of a line of formatted HTML. Ported from the tests of the
- * formatted-html branch of opendataloader-pdf, where they called
- * {@code getTextFromLineForHTML(line, sb, OutputType.FORMATTED_HTML)}.
- */
 class FormattedTextStyleTest {
 
-    /** The line as formatted HTML writes it outside a heading. */
     private static String formatted(TextLine line) {
-        return formatted(line, false);
+        return formatted(line, FormattedHtmlGenerator::textStyle);
     }
 
-    private static String formatted(TextLine line, boolean heading) {
+    private static String formatted(TextLine line, Function<TextChunk, String> style) {
         StringBuilder sb = new StringBuilder();
         TextLinks.OpenLink link = new TextLinks.OpenLink();
-        HtmlGenerator.getTextFromLineForHTML(line, sb, link,
-            chunk -> FormattedHtmlGenerator.getTextStyle(chunk, heading));
+        HtmlGenerator.getTextFromLineForHTML(line, sb, link, style);
         HtmlGenerator.closeLink(link, sb);
         return sb.toString();
     }
 
-    /**
-     * A chunk with the given style. The font color is RGB in [0, 1]; an italic angle other than
-     * 0 makes the chunk italic.
-     */
+    // veraPDF takes color components in [0, 1], and treats an italic angle other than 0 as italic.
     private static TextChunk createChunk(String text, boolean strikethrough, boolean italic,
                                          boolean colorNonBlack, double fontWeight, double fontSize, boolean underline) {
         TextChunk chunk = new TextChunk(new BoundingBox(0, 0, 10, 20, 30), text, fontSize, 100.0);
@@ -73,7 +64,6 @@ class FormattedTextStyleTest {
         return chunk;
     }
 
-    /** The declarations in the order of getTextStyle: decoration, style, size, color, weight. */
     private static String expectedStyle(boolean strikethrough, boolean italic,
                                         boolean colorNonBlack, double fontWeight, double fontSize, boolean underline) {
         StringBuilder style = new StringBuilder();
@@ -205,8 +195,9 @@ class FormattedTextStyleTest {
     void theTextOfAHeadingAlwaysHasItsFontSize() {
         TextChunk chunk = createChunk("Title", false, false, false, 400.0, 12.0, false);
 
-        assertThat(formatted(new TextLine(chunk), false)).isEqualTo("Title");
-        assertThat(formatted(new TextLine(chunk), true)).isEqualTo("<span style=\"font-size: 16.000px;\">Title</span>");
+        assertThat(formatted(new TextLine(chunk))).isEqualTo("Title");
+        assertThat(formatted(new TextLine(chunk), FormattedHtmlGenerator::headingTextStyle))
+            .isEqualTo("<span style=\"font-size: 16.000px;\">Title</span>");
     }
 
     @Test
