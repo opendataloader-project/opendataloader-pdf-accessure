@@ -15,6 +15,7 @@
  */
 package org.opendataloader.pdf.accessure.html;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opendataloader.pdf.accessure.TestPdfs;
@@ -40,37 +41,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormattedHtmlGeneratorTest {
 
     private static final Pattern TAG = Pattern.compile("<(/?)([a-z][a-z0-9]*)([^>]*)>");
+    private static final Pattern CELL = Pattern.compile("<t[dh]([^>]*)>");
     /** The tags that formatted HTML adds: the CSS, the style of a chunk, the end of a line. */
     private static final List<String> FORMATTING_TAGS = List.of("style", "span", "br");
+    private static final List<String> POSITIONED = List.of("p", "h1", "h2", "h3", "h4", "ul", "table", "img",
+        "figcaption");
 
     @TempDir
-    Path tempDir;
+    static Path tempDir;
+
+    private static String paper;
+
+    @BeforeAll
+    static void formatThePaper() throws IOException {
+        paper = formattedHtml("paper", TestPdfs.PAPER, config -> { }, () -> { });
+    }
 
     @Test
     void theElementsAreThoseOfTheHtmlOfCore() throws IOException {
-        String core = coreHtml(TestPdfs.PAPER, config -> { });
-        String formatted = formattedHtml(TestPdfs.PAPER, config -> { });
+        String core = coreHtml(TestPdfs.PAPER);
 
-        assertThat(elements(formatted)).isEqualTo(elements(core));
+        assertThat(elements(paper)).isEqualTo(elements(core));
         assertThat(elements(core)).contains("<table>", "<ul>", "<li>", "<img>", "<h2>", "<p>");
     }
 
     @Test
-    void eachBlockElementHasItsPositionAndEachLineEndsWithABreak() throws IOException {
-        String formatted = formattedHtml(TestPdfs.PAPER, config -> { });
-
-        Matcher tag = TAG.matcher(formatted.substring(formatted.indexOf("<body>")));
+    void eachBlockElementHasItsPosition() {
         int positioned = 0;
         int listItemTexts = 0;
         String previous = "";
+        Matcher tag = TAG.matcher(body(paper));
         while (tag.find()) {
             String name = tag.group(1) + tag.group(2);
             String attributes = tag.group(3);
             if (name.equals("p") && previous.equals("li")) {
-                // The text of a list item has its size; the list item has the offset.
+                // The list item has the offset; its text has only its size.
                 assertThat(attributes).as("<p%s>", attributes).startsWith(" style=\"width: ").doesNotContain("top: ");
                 listItemTexts++;
-            } else if (List.of("p", "h1", "h2", "h3", "h4", "ul", "table", "img", "figcaption").contains(name)) {
+            } else if (POSITIONED.contains(name)) {
                 assertThat(attributes).as("<%s%s>", name, attributes).contains(" style=\"top: ").contains("left: ");
                 positioned++;
             }
@@ -80,13 +88,27 @@ class FormattedHtmlGeneratorTest {
         }
         assertThat(positioned).isGreaterThan(100);
         assertThat(listItemTexts).isPositive();
-        assertThat(formatted).contains("<br>");
-        assertThat(formatted).contains("<td style=\"width: ");
+    }
+
+    @Test
+    void eachCellHasItsSize() {
+        int cells = 0;
+        Matcher cell = CELL.matcher(paper);
+        while (cell.find()) {
+            assertThat(cell.group(1)).contains(" style=\"width: ").contains("height: ");
+            cells++;
+        }
+        assertThat(cells).isPositive();
+    }
+
+    @Test
+    void theLinesOfATextAreApartByABreak() {
+        assertThat(body(paper)).contains("<br>");
     }
 
     @Test
     void theHeadHasTheCss() throws IOException {
-        String formatted = formattedHtml(TestPdfs.LOREM, config -> { });
+        String formatted = formattedHtml("lorem", TestPdfs.LOREM, config -> { }, () -> { });
 
         String head = formatted.substring(0, formatted.indexOf("</head>"));
         assertThat(head).contains("</title>\n<style>\n\tul, p, h1, h2, h3, h4, h5, h6, table, figcaption, img, li, figure {\n"
@@ -97,7 +119,8 @@ class FormattedHtmlGeneratorTest {
     @Test
     void eachPageIsBelowThePagesBeforeIt() throws IOException {
         List<Double> heights = new ArrayList<>();
-        String formatted = formattedHtml(TestPdfs.PAPER, config -> config.setHtmlPageSeparator("-- %page-number% --"),
+        String formatted = formattedHtml("separators", TestPdfs.PAPER,
+            config -> config.setHtmlPageSeparator("-- %page-number% --"),
             () -> {
                 for (int page = 0; page < 3; page++) {
                     heights.add(DocumentProcessor.getPageBoundingBox(page).getHeight());
@@ -107,7 +130,7 @@ class FormattedHtmlGeneratorTest {
         double top = 0;
         for (int page = 0; page < 3; page++) {
             top += heights.get(page);
-            assertThat(formatted).contains(String.format(Locale.ROOT, "<p style=\"top: %.3fpx; ", top * 4 / 3));
+            assertThat(formatted).contains("<p style=\"top: " + pixels(top) + "px; ");
             assertThat(formatted).contains("text-align: center;\">-- " + (page + 1) + " --</p>\n");
         }
     }
@@ -115,28 +138,36 @@ class FormattedHtmlGeneratorTest {
     @Test
     void aSelectedPageIsAtTheTop() throws IOException {
         List<Double> heights = new ArrayList<>();
-        String formatted = formattedHtml(TestPdfs.PAPER, config -> {
+        String formatted = formattedHtml("selected", TestPdfs.PAPER, config -> {
             config.setHtmlPageSeparator("-- %page-number% --");
             config.setPages("2");
         }, () -> heights.add(DocumentProcessor.getPageBoundingBox(1).getHeight()));
 
-        assertThat(formatted).contains(String.format(Locale.ROOT, "<p style=\"top: %.3fpx; ", heights.get(0) * 4 / 3)
-            + String.format(Locale.ROOT, "width: ")).contains("-- 2 --").doesNotContain("-- 1 --");
+        assertThat(formatted).contains("<p style=\"top: " + pixels(heights.get(0)) + "px; width: ")
+            .contains("-- 2 --").doesNotContain("-- 1 --");
     }
 
     @Test
     void eachChunkOfAHeadingHasItsFontFamilyAndSize() throws IOException {
-        String formatted = formattedHtml(TestPdfs.HEADING, config -> { });
+        String formatted = formattedHtml("heading", TestPdfs.HELVETICA_HEADING, config -> { }, () -> { });
 
         String chunk = "<span style=\"font-family: Helvetica, Times New Roman, serif; font-size: 24.000px;\">";
         assertThat(formatted).contains("<h1 style=\"top: ").contains("font-size: 24.000px;\">" + chunk + "This</span>"
             + chunk + " </span>" + chunk + "text</span>");
     }
 
+    private static String pixels(double points) {
+        return String.format(Locale.ROOT, "%.3f", points * 4 / 3);
+    }
+
+    private static String body(String html) {
+        return html.substring(html.indexOf("<body>"));
+    }
+
     /** The start and end tags in the body, without attributes and without the tags of formatting. */
     private static List<String> elements(String html) {
         List<String> elements = new ArrayList<>();
-        Matcher tag = TAG.matcher(html.substring(html.indexOf("<body>")));
+        Matcher tag = TAG.matcher(body(html));
         while (tag.find()) {
             if (!FORMATTING_TAGS.contains(tag.group(2))) {
                 elements.add("<" + tag.group(1) + tag.group(2) + ">");
@@ -145,29 +176,25 @@ class FormattedHtmlGeneratorTest {
         return elements;
     }
 
-    private String coreHtml(String pdf, Consumer<Config> options) throws IOException {
+    private static String coreHtml(String pdf) throws IOException {
         Path folder = Files.createDirectories(tempDir.resolve("core"));
         Config config = TestPdfs.noOutputs(folder);
         config.setGenerateHtml(true);
-        options.accept(config);
         try (ExtractionResult extraction = DocumentProcessor.extractContents(pdf, config)) {
             OutputWriter.writeOutputs(pdf, extraction, config);
         }
         return read(folder, pdf);
     }
 
-    private String formattedHtml(String pdf, Consumer<Config> options) throws IOException {
-        return formattedHtml(pdf, options, () -> { });
-    }
-
-    /** Formatted HTML of the PDF; {@code whileOpen} runs while the extraction is open. */
-    private String formattedHtml(String pdf, Consumer<Config> options, Runnable whileOpen) throws IOException {
-        Path folder = Files.createDirectories(tempDir.resolve("formatted"));
+    /** Formatted HTML of the PDF, in its own folder; {@code whileOpen} runs while the extraction is open. */
+    private static String formattedHtml(String folderName, String pdf, Consumer<Config> options, Runnable whileOpen)
+            throws IOException {
+        Path folder = Files.createDirectories(tempDir.resolve(folderName));
         Config config = TestPdfs.noOutputs(folder);
         config.setGenerateHtml(true);
         options.accept(config);
         try (ExtractionResult extraction = DocumentProcessor.extractContents(pdf, config)) {
-            // The images of the HTML, as AccessureOutputWriter has core write them.
+            // Core writes the images of the HTML, as it does for AccessureOutputWriter.
             OutputWriter.writeOutputs(pdf, extraction, config);
             try (FormattedHtmlGenerator generator = new FormattedHtmlGenerator(new File(pdf), config)) {
                 generator.writeToHtml(extraction.getContents());
