@@ -1,0 +1,29 @@
+/*
+ * Copyright 2025-2026 Hancom Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * The tagging engine: it builds the structure tree and the marked content of a tagged PDF.
+ *
+ * <p>The engine is a copy of the tagging engine of opendataloader-pdf-core 2.5.21
+ * ({@code org.opendataloader.pdf.api.AutoTagger} and {@code TaggingResult},
+ * {@code org.opendataloader.pdf.processors.AutoTaggingProcessor}, and
+ * {@code org.opendataloader.pdf.autotagging.ChunksWriter}, {@code FormUses} and
+ * {@code OperatorStreamKey}). Only the package and the imports differ;
+ * {@code verification/engine-diff.sh} shows it.
+ *
+ * <p>This package is not an API. Callers use {@link org.opendataloader.pdf.accessure.tagging}.
+ */
+package org.opendataloader.pdf.accessure.tagging.engine;
