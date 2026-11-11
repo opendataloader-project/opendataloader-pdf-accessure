@@ -16,9 +16,11 @@
 package org.opendataloader.pdf.accessure.api;
 
 import org.opendataloader.pdf.accessure.html.FormattedHtmlGenerator;
+import org.opendataloader.pdf.accessure.tagging.engine.AutoTaggingProcessor;
 import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.api.OutputWriter;
 import org.opendataloader.pdf.processors.ExtractionResult;
+import org.verapdf.tools.StaticResources;
 
 import java.io.File;
 import java.io.IOException;
@@ -42,8 +44,8 @@ public final class AccessureOutputWriter {
      * Writes the outputs that the two configs ask for. The extraction stays open.
      *
      * <ul>
-     *   <li>Tagged PDF: the tagging engine of opendataloader-pdf-core writes it, in its place
-     *   among the other outputs of core.</li>
+     *   <li>Tagged PDF: the tagging engine of this library writes it, after the outputs of core.
+     *   Core writes no tagged PDF here. Tagged PDF is not written to stdout.</li>
      *   <li>Formatted HTML: core writes its outputs with HTML on, so that the images and links
      *   of the HTML are prepared as for its own HTML. Then formatted HTML replaces
      *   {@code <name>.html}. Formatted HTML is not written to stdout.</li>
@@ -56,17 +58,22 @@ public final class AccessureOutputWriter {
                                     AccessureConfig accessureConfig) throws IOException {
         boolean formattedHtml = accessureConfig.isGenerateFormattedHtml() && !config.isOutputStdout();
         boolean html = config.isGenerateHtml();
-        boolean taggedPdf = config.isGenerateTaggedPDF();
+        boolean coreTaggedPdf = config.isGenerateTaggedPDF();
+        boolean taggedPdf = (coreTaggedPdf || accessureConfig.isGenerateTaggedPdf()) && !config.isOutputStdout();
         config.setGenerateHtml(html || formattedHtml);
-        config.setGenerateTaggedPDF(taggedPdf || accessureConfig.isGenerateTaggedPdf());
+        config.setGenerateTaggedPDF(false);
         try {
             OutputWriter.writeOutputs(inputPdfName, extraction, config);
+            if (taggedPdf) {
+                AutoTaggingProcessor.createTaggedPDF(new File(inputPdfName), config.getOutputFolder(),
+                    StaticResources.getDocument(), extraction.getContents());
+            }
             if (formattedHtml) {
                 writeFormattedHtml(inputPdfName, extraction, config);
             }
         } finally {
             config.setGenerateHtml(html);
-            config.setGenerateTaggedPDF(taggedPdf);
+            config.setGenerateTaggedPDF(coreTaggedPdf);
         }
     }
 
