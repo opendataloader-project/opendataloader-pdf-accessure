@@ -25,9 +25,9 @@ import java.util.SortedMap;
 /**
  * The structure tree helpers of the tagging engine that a caller uses on a tagged document.
  *
- * <p>The methods call {@code org.opendataloader.pdf.processors.AutoTaggingProcessor} of
- * opendataloader-pdf-core. A caller uses this class instead, so it does not change when the
- * engine moves into this library.
+ * <p>The methods call the tagging engine of this library
+ * ({@code org.opendataloader.pdf.accessure.tagging.engine}). A caller uses this class, not the
+ * engine, so it does not change when the engine changes.
  */
 public final class AutoTaggingProcessor {
 
@@ -39,7 +39,7 @@ public final class AutoTaggingProcessor {
      * not allow in an {@code /Alt} entry. A null or empty {@code in} is returned as it is.
      */
     public static String stripPuaCodePoints(String in) {
-        return org.opendataloader.pdf.processors.AutoTaggingProcessor.stripPuaCodePoints(in);
+        return org.opendataloader.pdf.accessure.tagging.engine.AutoTaggingProcessor.stripPuaCodePoints(in);
     }
 
     /**
@@ -49,8 +49,8 @@ public final class AutoTaggingProcessor {
      */
     public static void addAttributeToStructElem(COSObject structElement, ASAtom owner, ASAtom attributeName,
                                                 COSObject attributeValue) {
-        org.opendataloader.pdf.processors.AutoTaggingProcessor.addAttributeToStructElem(structElement, owner,
-            attributeName, attributeValue);
+        org.opendataloader.pdf.accessure.tagging.engine.AutoTaggingProcessor.addAttributeToStructElem(
+            structElement, owner, attributeName, attributeValue);
     }
 
     /**
@@ -59,6 +59,7 @@ public final class AutoTaggingProcessor {
      */
     public static void createIDTree(COSObject structTreeRoot, COSDocument cosDocument,
                                     SortedMap<COSString, COSObject> sortedIds) {
-        org.opendataloader.pdf.processors.AutoTaggingProcessor.createIDTree(structTreeRoot, cosDocument, sortedIds);
+        org.opendataloader.pdf.accessure.tagging.engine.AutoTaggingProcessor.createIDTree(structTreeRoot,
+            cosDocument, sortedIds);
     }
 }

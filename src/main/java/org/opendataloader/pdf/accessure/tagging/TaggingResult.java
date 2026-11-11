@@ -29,9 +29,9 @@ import java.util.Objects;
  */
 public final class TaggingResult implements AutoCloseable {
 
-    private final org.opendataloader.pdf.api.TaggingResult result;
+    private final org.opendataloader.pdf.accessure.tagging.engine.TaggingResult result;
 
-    TaggingResult(org.opendataloader.pdf.api.TaggingResult result) {
+    TaggingResult(org.opendataloader.pdf.accessure.tagging.engine.TaggingResult result) {
         this.result = Objects.requireNonNull(result, "result");
     }
 

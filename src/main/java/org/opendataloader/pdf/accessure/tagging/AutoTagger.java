@@ -23,9 +23,9 @@ import java.io.IOException;
 /**
  * Tags a PDF in memory: it adds a structure tree and marked content to the document.
  *
- * <p>The tagging engine of opendataloader-pdf-core does the work. A caller uses this class
- * instead of {@code org.opendataloader.pdf.api.AutoTagger}, so it does not change when the
- * engine moves into this library.
+ * <p>The tagging engine of this library ({@code org.opendataloader.pdf.accessure.tagging.engine})
+ * does the work. A caller uses this class, not the engine, so it does not change when the
+ * engine changes.
  *
  * <pre>{@code
  * try (ExtractionResult extraction = DocumentProcessor.extractContents("input.pdf", config);
@@ -45,7 +45,8 @@ public final class AutoTagger {
      * the result.
      */
     public static TaggingResult tag(String inputPdf, Config config, Float pdfVersion) throws IOException {
-        return new TaggingResult(org.opendataloader.pdf.api.AutoTagger.tag(inputPdf, config, pdfVersion));
+        return new TaggingResult(
+            org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tag(inputPdf, config, pdfVersion));
     }
 
     /**
@@ -54,11 +55,12 @@ public final class AutoTagger {
      * extraction.
      */
     public static TaggingResult tag(ExtractionResult extraction, Float pdfVersion) throws IOException {
-        return new TaggingResult(org.opendataloader.pdf.api.AutoTagger.tag(extraction, pdfVersion));
+        return new TaggingResult(org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tag(extraction,
+            pdfVersion));
     }
 
     /** Releases the hybrid client resources. Call it when processing is complete. */
     public static void shutdown() {
-        org.opendataloader.pdf.api.AutoTagger.shutdown();
+        org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.shutdown();
     }
 }

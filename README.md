@@ -1,7 +1,7 @@
 # opendataloader-pdf-accessure
 
-Tagged PDF and formatted HTML output for opendataloader-pdf-core. Tagged PDF calls the tagging
-engine of core: fix tagging there.
+Tagged PDF and formatted HTML output for opendataloader-pdf-core. The tagging engine is in this
+library: fix tagging here.
 
 ## Use
 
@@ -24,6 +24,17 @@ try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, co
 tagging API is `org.opendataloader.pdf.accessure.tagging`.
 
 The CLI is the shaded jar of `mvn package`: the options of the core CLI, and `--formatted-html`.
+
+## Tagging engine
+
+`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.21.
+Only the package and the imports differ. Core still has its own engine: its `--format tagged-pdf`
+and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a
+release of core:
+
+```bash
+verification/engine-diff.sh <opendataloader-pdf clone> v2.5.21
+```
 
 ## Verify a change
 
