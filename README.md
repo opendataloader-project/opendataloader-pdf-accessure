@@ -27,13 +27,13 @@ The CLI is the shaded jar of `mvn package`: the options of the core CLI, and `--
 
 ## Tagging engine
 
-`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.21.
+`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.22.
 Only the package and the imports differ. Core still has its own engine: its `--format tagged-pdf`
 and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a
 release of core:
 
 ```bash
-verification/engine-diff.sh <opendataloader-pdf clone> v2.5.21
+verification/engine-diff.sh <opendataloader-pdf clone> v2.5.22
 ```
 
 ## Verify a change

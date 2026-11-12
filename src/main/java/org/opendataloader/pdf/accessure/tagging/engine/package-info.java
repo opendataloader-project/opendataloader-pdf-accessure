@@ -17,7 +17,7 @@
 /**
  * The tagging engine: it builds the structure tree and the marked content of a tagged PDF.
  *
- * <p>The engine is a copy of the tagging engine of opendataloader-pdf-core 2.5.21
+ * <p>The engine is a copy of the tagging engine of opendataloader-pdf-core 2.5.22
  * ({@code org.opendataloader.pdf.api.AutoTagger} and {@code TaggingResult},
  * {@code org.opendataloader.pdf.processors.AutoTaggingProcessor}, and
  * {@code org.opendataloader.pdf.autotagging.ChunksWriter}, {@code FormUses} and
