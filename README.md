@@ -23,9 +23,39 @@ try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, co
 `writeOutputs` changes the core `config` during the call, so do not share one between threads. The
 tagging API is `org.opendataloader.pdf.accessure.tagging`.
 
-The CLI is the shaded jar of `mvn package`, also attached to each GitHub release: the options of
-the core CLI, and `--formatted-html`. Its `META-INF/LICENSE` and `META-INF/NOTICE` are those of
-this library; core and its third-party components bring theirs in `META-INF/THIRD_PARTY/`.
+## CLI
+
+The CLI is the shaded jar. Each GitHub release has it, and `mvn package` builds it in `target/`.
+It needs Java 11 or later.
+
+```bash
+gh release download -R opendataloader-project/opendataloader-pdf-accessure -p '*-shaded.jar'
+java -jar opendataloader-pdf-accessure-*-shaded.jar [options] <PDF file or folder>...
+```
+
+It takes the options of the core CLI. Without arguments, it lists them. Two options differ:
+
+| Option | Output |
+|:--|:--|
+| `--format tagged-pdf` | `<name>_tagged.pdf`, tagged by the engine of this library |
+| `--formatted-html` | `<name>.html` as formatted HTML: each element at its place on the page, with the font size, weight, style and color of its text. Implies `--format html` |
+
+```bash
+java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf,markdown --formatted-html -o out document.pdf
+```
+
+A folder converts each `.pdf` file in it and in its subfolders. The output goes into the `-o`
+folder, without the subfolders of the input; without `-o`, next to each input file.
+
+| Exit code | When |
+|:--|:--|
+| 0 | Each file converted, or no arguments |
+| 1 | A file failed: not found, not a `.pdf` file, a wrong password, or an error in the conversion |
+| 2 | An option is wrong |
+| 3 | The temporary folder cannot be written |
+
+The `META-INF/LICENSE` and `META-INF/NOTICE` of the jar are those of this library. Core and its
+third-party components bring theirs in `META-INF/THIRD_PARTY/`.
 
 ## Tagging engine
 
