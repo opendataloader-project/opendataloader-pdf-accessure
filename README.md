@@ -23,7 +23,9 @@ try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, co
 `writeOutputs` changes the core `config` during the call, so do not share one between threads. The
 tagging API is `org.opendataloader.pdf.accessure.tagging`.
 
-The CLI is the shaded jar of `mvn package`: the options of the core CLI, and `--formatted-html`.
+The CLI is the shaded jar of `mvn package`, also attached to each GitHub release: the options of
+the core CLI, and `--formatted-html`. Its `META-INF/LICENSE` and `META-INF/NOTICE` are those of
+this library; core and its third-party components bring theirs in `META-INF/THIRD_PARTY/`.
 
 ## Tagging engine
 
