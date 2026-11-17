@@ -87,6 +87,12 @@ public class AutoTaggingProcessor {
     private static Map<SemanticHeading, Integer> normalizedLevels = new IdentityHashMap<>();
     private static boolean isPDF2_0 = false;
     private static final Map<BoundingBox, PDAnnotation> annotationBBoxesMap = new LinkedHashMap<>();
+    /**
+     * Annotations whose box is the box of one collected before them on the page: a producer can
+     * write a link, or a button, twice in one place. The first holds the text; these get an element
+     * of their own when the page is done, or their StructParent points at nothing.
+     */
+    private static final List<PDAnnotation> annotationsOverOthers = new ArrayList<>();
     // Links over one text chunk that are compared each with each; the DP-Bench documents have up to 3.
     private static final int MAX_LINKS_COMPARED = 16;
     private static int currentStructParent = 0;
@@ -119,6 +125,7 @@ public class AutoTaggingProcessor {
         pagesWithoutFirstElement.clear();
         structElementIdToCaptionMap.clear();
         annotationBBoxesMap.clear();
+        annotationsOverOthers.clear();
         normalizedLevels.clear();
         currentStructParent = 0;
         imageChunkFigureCounter = 0;
@@ -744,7 +751,13 @@ public class AutoTaggingProcessor {
             BoundingBox boundingBox = pageMatrix.transformBoundingBox(
                 new BoundingBox(page.getPageNumber(), annotation.getRect()));
             if (needToAddAnnotationToStructTree(annotation, page, boundingBox)) {
-                annotationBBoxesMap.put(boundingBox, annotation);
+                // Keyed by its box, a second annotation in the same place replaced the first, and
+                // the first, numbered already, had no element: PDF/UA-1 7.18.5-1, 7.18.4-1.
+                if (annotationBBoxesMap.containsKey(boundingBox)) {
+                    annotationsOverOthers.add(annotation);
+                } else {
+                    annotationBBoxesMap.put(boundingBox, annotation);
+                }
                 setAnnotationContents(annotation, annotObj);
                 // Assign StructParent integer to annotation and register in parent tree
                 int structParentInt = currentStructParent++;
@@ -775,6 +788,10 @@ public class AutoTaggingProcessor {
             createAnnotationStructElem(cosDocument, seDocument, annotation, null, pageNumber);
         }
         annotationBBoxesMap.clear();
+        for (PDAnnotation annotation : annotationsOverOthers) {
+            createAnnotationStructElem(cosDocument, seDocument, annotation, null, pageNumber);
+        }
+        annotationsOverOthers.clear();
     }
 
     private static void createAnnotationStructElem(COSDocument cosDocument, COSObject parent, PDAnnotation annotation,
