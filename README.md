@@ -80,3 +80,14 @@ verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli
 ## Release
 
 Pin `opendataloader.version` to a released core, then push a `vN.N.N` tag.
+
+## License
+
+This project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+For the full license text, see [LICENSE](LICENSE). For copyright and attribution notices, see [NOTICE](NOTICE).
+
+For information on third-party libraries and components, see:
+- [THIRD_PARTY_LICENSES](./THIRD_PARTY/THIRD_PARTY_LICENSES.md)
+- [THIRD_PARTY_NOTICES](./THIRD_PARTY/THIRD_PARTY_NOTICES.md)
+- [licenses/](./THIRD_PARTY/licenses/)
