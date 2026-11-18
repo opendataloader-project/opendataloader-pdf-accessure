@@ -1,5 +1,5 @@
-opendataloader-pdf-accessure
-Copyright 2025-2026 Hancom Inc.
+OpenDataLoader PDF Accessure
+Copyright 2026 Hancom Inc.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -13,14 +13,19 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
+This product includes 'OpenDataLoader PDF Accessure' distributed under the
+Apache License 2.0, along with various third-party software components. For
+the complete source code and detailed copyright notices and license
+information for each third-party component, please visit:
 
-BUNDLED SOFTWARE
+    https://github.com/opendataloader-project/opendataloader-pdf-accessure
 
-The shaded jar (the CLI) also includes OpenDataLoader PDF
-(org.opendataloader:opendataloader-pdf-core), Copyright 2025-2026 Hancom, Inc.,
-licensed under the Apache License 2.0, and the third-party components that it
-uses. Their licenses and notices are in the jar:
 
-    META-INF/THIRD_PARTY/THIRD_PARTY_LICENSES.md
-    META-INF/THIRD_PARTY/THIRD_PARTY_NOTICES.md
-    META-INF/THIRD_PARTY/licenses/
+THIRD-PARTY LICENSES
+
+This project includes third-party libraries and components, licensed under
+their respective open source licenses. For details, see:
+
+    THIRD_PARTY/THIRD_PARTY_LICENSES.md
+    THIRD_PARTY/THIRD_PARTY_NOTICES.md
+    THIRD_PARTY/licenses/
