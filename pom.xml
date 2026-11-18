@@ -98,6 +98,18 @@
     </distributionManagement>
 
     <build>
+        <!-- THIRD_PARTY/ goes into both jars, as META-INF/THIRD_PARTY/: the licenses and
+             notices of the components that the shaded jar contains and that the thin jar
+             depends on. -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/THIRD_PARTY</directory>
+                <targetPath>META-INF/THIRD_PARTY</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -137,8 +149,8 @@
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <!-- The license and notice of this library. The licenses and notices
-                                     of core and of its third-party components come with core, in
-                                     META-INF/THIRD_PARTY/. -->
+                                     of core and of the other third-party components are in
+                                     META-INF/THIRD_PARTY/ (see <resources>). -->
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.IncludeResourceTransformer">
                                     <resource>META-INF/LICENSE</resource>
                                     <file>${project.basedir}/LICENSE</file>
@@ -162,6 +174,14 @@
                                         <exclude>META-INF/NOTICE</exclude>
                                         <exclude>META-INF/NOTICE.txt</exclude>
                                         <exclude>META-INF/NOTICE.md</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- Core has a META-INF/THIRD_PARTY/ for its own release. The one of
+                                     this library covers core and all components in this jar. -->
+                                <filter>
+                                    <artifact>org.opendataloader:opendataloader-pdf-core</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/THIRD_PARTY/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
