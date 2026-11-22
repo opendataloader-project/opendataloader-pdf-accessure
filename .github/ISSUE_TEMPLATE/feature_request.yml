@@ -1,0 +1,46 @@
+name: Feature request
+description: A new feature or a change of behavior.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A new option, a new default, a new output, or a new dependency needs a decision by the maintainers.
+        Wait for that decision before you send a pull request.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you want to do, and what stops you today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: Your workaround, if you have one.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: The change that you suggest.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve the problem that you considered.
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Can you send a pull request for it?
+      options:
+        - "Yes"
+        - "Maybe"
+        - "No"
