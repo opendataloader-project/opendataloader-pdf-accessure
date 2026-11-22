@@ -22,7 +22,7 @@ Hancom Inc. distributes the veraPDF components under the Mozilla Public License 
 | JAXB Core                          | 2.3.0.1            | CDDL-1.1                                     | https://repo1.maven.org/maven2/com/sun/xml/bind/jaxb-core/2.3.0.1/                                   |
 | JAXB Implementation                | 2.3.2              | EDL-1.0                                      | https://repo1.maven.org/maven2/com/sun/xml/bind/jaxb-impl/2.3.2/                                     |
 | JetBrains Annotations              | 13.0               | Apache-2.0                                   | https://repo1.maven.org/maven2/org/jetbrains/annotations/13.0/                                       |
-| Kotlin Stdlib                      | 2.1.21             | Apache-2.0                                   | https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/                            |
+| Kotlin Stdlib                      | 2.4.21             | Apache-2.0                                   | https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.21/                            |
 | Mozilla Rhino                      | 1.7.15.1           | MPL-2.0                                      | https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15.1/                                           |
 | OkHttp                             | 5.5.0              | Apache-2.0                                   | https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp-jvm/5.5.0/                                |
 | Okio                               | 3.18.1             | Apache-2.0                                   | https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/3.18.1/                                    |
