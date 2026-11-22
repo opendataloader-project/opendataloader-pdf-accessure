@@ -54,8 +54,9 @@ folder, without the subfolders of the input; without `-o`, next to each input fi
 | 2 | An option is wrong |
 | 3 | The temporary folder cannot be written |
 
-The `META-INF/LICENSE` and `META-INF/NOTICE` of the jar are those of this library. Core and its
-third-party components bring theirs in `META-INF/THIRD_PARTY/`.
+The `META-INF/LICENSE` and `META-INF/NOTICE` of the jar are those of this library.
+`META-INF/THIRD_PARTY/` has the licenses and notices of core and of the other third-party
+components: the `THIRD_PARTY/` folder of this repository.
 
 ## Tagging engine
 

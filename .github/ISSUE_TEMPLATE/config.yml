@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question about the extraction (opendataloader-pdf)
+    url: https://github.com/opendataloader-project/opendataloader-pdf/discussions/categories/q-a
+    about: Ask how to use the core CLI and its options. Ask about this library in a blank issue.
+  - name: Security vulnerability
+    url: https://github.com/opendataloader-project/opendataloader-pdf-accessure/security/advisories/new
+    about: Report it privately. Do not open a public issue.
