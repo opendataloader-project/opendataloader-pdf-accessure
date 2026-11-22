@@ -139,11 +139,11 @@ Copyright © 2004-2017 Oracle
 Copyright 2000-2013 JetBrains s.r.o.
 Copyright 2006 Sascha Weinreuter
 
-###### Kotlin Stdlib (`org.jetbrains.kotlin:kotlin-stdlib:2.1.21`)  
+###### Kotlin Stdlib (`org.jetbrains.kotlin:kotlin-stdlib:2.4.21`)  
 Copyright (c) 2007-present, Stephen Colebourne
 Copyright 2007 Google Inc.
 Copyright 2010-2018 JetBrains s.r.o.
-Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming Language contributors.
+Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
 Copyright 2011 The Guava Authors
 
 ---
