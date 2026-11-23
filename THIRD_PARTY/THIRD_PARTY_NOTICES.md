@@ -64,11 +64,11 @@ Copyright 2002-2025 The Apache Software Foundation
 ###### jackson-annotations (`com.fasterxml.jackson.core:jackson-annotations:2.22`)  
 Copyright 2007, Tatu Saloranta (tatu.saloranta@iki.fi)
 
-###### jackson-core (`com.fasterxml.jackson.core:jackson-core:2.22.3`)  
+###### jackson-core (`com.fasterxml.jackson.core:jackson-core:2.22.4`)  
 Copyright 2007, Tatu Saloranta (tatu.saloranta@iki.fi)
 Copyright 2018-2020 Raffaello Giulietti
 
-###### jackson-databind (`com.fasterxml.jackson.core:jackson-databind:2.22.3`)  
+###### jackson-databind (`com.fasterxml.jackson.core:jackson-databind:2.22.4`)  
 Copyright 2007, Tatu Saloranta (tatu.saloranta@iki.fi)
 Copyright 2010-2011 Google Inc. All Rights Reserved
 
@@ -159,7 +159,7 @@ Copyright 2018-2020 Raffaello Giulietti
 
 ---
 
-##### OpenDataLoader PDF Core (`org.opendataloader:opendataloader-pdf-core:2.5.22`)
+##### OpenDataLoader PDF Core (`org.opendataloader:opendataloader-pdf-core:2.5.24`)
 Copyright 2025-2026 Hancom, Inc.
 
 ---
