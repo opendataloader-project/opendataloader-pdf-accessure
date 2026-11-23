@@ -41,24 +41,13 @@ PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PD
 OpenDataLoader Accessure (Accessure for short) is an open-source PDF accessibility tool developed by Hancom with Dual Lab, the team behind veraPDF. It reads the structure of a PDF and writes accessibility tags into it, turning untagged PDFs into Tagged PDFs. Accessure includes [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf): it uses OpenDataLoader PDF to read the structure of each page, and adds auto-tagging and Formatted HTML on top.
 
 ```
-┌─────────────────────────────────────┐
-│ OpenDataLoader Accessure (CLI jar)  │
-│                                     │
-│    ┌───────────────────────────┐    │
-│    │ OpenDataLoader PDF core   │    │
-│    │ reads layout, reading     │    │
-│    │ order and tables          │    │
-│    └───────────────────────────┘    │
-│                  │                  │
-│                  ▼                  │
-│    ┌───────────────────────────┐    │
-│    │ Accessure tagging engine  │    │
-│    │ writes tags, builds HTML  │    │
-│    └───────────────────────────┘    │
-└─────────────────────────────────────┘
-                   │
-                   ▼
-Tagged PDF + Formatted HTML (+ Markdown or JSON, if asked)
+           ┌──────────── OpenDataLoader Accessure (CLI jar) ────────────┐
+           │  ┌────────────────────────┐    ┌────────────────────────┐  │
+           │  │ OpenDataLoader PDF     │    │ Accessure tagging      │  │
+PDF ─────> │  │ core: layout, reading  │───>│ engine: writes tags,   │  │ ───> Tagged PDF
+           │  │ order, tables          │    │ builds HTML            │  │      Formatted HTML
+           │  └────────────────────────┘    └────────────────────────┘  │      (+ Markdown, JSON)
+           └────────────────────────────────────────────────────────────┘
 ```
 
 **Key facts**
@@ -323,3 +312,63 @@ Need data from PDFs for AI instead? Use [OpenDataLoader PDF](https://github.com/
 This repository is `opendataloader-pdf-accessure`: Tagged PDF and formatted HTML output for opendataloader-pdf-core. The tagging engine is in this library: fix tagging here.
 
 ### Tagging engine
+
+`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.24. The package and the imports differ, and `AutoTaggingProcessor` also gives each of two annotations in one place its element (#10). Core still has its own engine: its `--format tagged-pdf` and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a release of core:
+
+```bash
+verification/engine-diff.sh <opendataloader-pdf clone> v2.5.24
+```
+
+### Verify a change
+
+```bash
+verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli.jar reference-cli.jar <corpus> <out>
+```
+
+`core-cli.jar` is the CLI of the core release in `pom.xml`. `reference-cli.jar` is opendataloader-pdf `783485fd` with the patches of `verification/formatted-html-reference`. Expect 0 different.
+
+### Release
+
+Pin `opendataloader.version` to a released core, then push a `vN.N.N` tag.
+
+## Contributing
+
+We welcome contributions. Please read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- 🧭 **Where a change belongs:** a change of the extraction itself (the layout, the reading order, the tables) belongs in [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf). A change of the tagging engine, the Tagged PDF or the Formatted HTML belongs here. See [Development](#development).
+- ✍️ **CLA:** before your first pull request can be merged, sign the OpenDataLoader Contributor License Agreement (CLA). When you open a pull request, CLA assistant comments with a link to sign it with your GitHub account.
+- ✅ **Sign-off:** also sign off each commit under the DCO (Developer Certificate of Origin) with `git commit -s`.
+- 🤝 **Conduct:** everyone in this project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Community & Support
+
+See [SUPPORT.md](SUPPORT.md) for where each kind of request goes.
+
+- 🐛 [GitHub Issues](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues): questions about this library, [bug reports](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues/new?template=bug_report.yml) and [feature requests](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues/new?template=feature_request.yml)
+- 💬 [GitHub Discussions](https://github.com/opendataloader-project/opendataloader-pdf-accessure/discussions): ideas and open discussion
+- ❓ [OpenDataLoader PDF Discussions Q&A](https://github.com/opendataloader-project/opendataloader-pdf/discussions/categories/q-a): questions about the core CLI and its options
+- 🔒 Security issues: see [SECURITY.md](.github/SECURITY.md). Do not open a public issue for them.
+- 💼 Enterprise: [open.dataloader@hancom.com](mailto:open.dataloader@hancom.com)
+
+## Accessibility Disclaimer
+
+Accessure generates accessibility tags automatically and provides tools to review and validate them. Automated tagging and validation results do not by themselves guarantee conformance with PDF/UA, WCAG, EN 301 549 or any accessibility law or regulation. Validation results reflect only the rules that were checked. You remain responsible for reviewing your documents and for determining whether they meet the requirements that apply to you.
+
+## License
+
+This project is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+For the full license text, see [LICENSE](LICENSE). For copyright and attribution notices, see [NOTICE](NOTICE).
+
+For information on third-party libraries and components, see:
+- [THIRD_PARTY_LICENSES](./THIRD_PARTY/THIRD_PARTY_LICENSES.md)
+- [THIRD_PARTY_NOTICES](./THIRD_PARTY/THIRD_PARTY_NOTICES.md)
+- [licenses/](./THIRD_PARTY/licenses/)
+
+---
+
+**Found this useful?** Give us a ⭐ to help others make their PDFs accessible.
+
+---
+
+[Website](https://opendataloader.org/accessure?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Talk to Us](mailto:open.dataloader@hancom.com) · [Issues](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues) · [Discussions](https://github.com/opendataloader-project/opendataloader-pdf-accessure/discussions) · [Security](.github/SECURITY.md) · [License](LICENSE) · [Third-party notices](NOTICE) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
