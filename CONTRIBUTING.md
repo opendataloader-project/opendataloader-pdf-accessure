@@ -83,7 +83,8 @@ To report a security issue, see [SECURITY.md](.github/SECURITY.md). Do not open 
 
    `target/` then has the thin jar (the library) and the shaded jar (the CLI).
 
-5. Make your changes, **test** them, and commit them. To check a change of the tagging engine against core, see
+5. Make your changes, **test** them, and commit them with a sign-off (`git commit -s`, see
+   [CLA and DCO Requirements](#-cla-and-dco-requirements)). To check a change of the tagging engine against core, see
    "Verify a change" in the [README](./README.md).
 6. **Push** your branch:
 
@@ -92,10 +93,12 @@ To report a security issue, see [SECURITY.md](.github/SECURITY.md). Do not open 
    ```
 
 7. **Open a Pull Request** (PR) against the `main` branch, and fill in the pull request template.
-8. Respond to review comments and update your PR as needed.
+8. **Sign the CLA** if CLA assistant asks you to. It comments on your first pull request with a link to sign.
+9. Respond to review comments and update your PR as needed.
 
 ### After You Open a Pull Request
 
+- CLA assistant checks that you have signed the CLA. A pull request cannot be merged until you sign it.
 - If the pull request changes `src/`, `pom.xml`, or `.github/workflows/`, CI builds the jars and runs the tests
   (`mvn -B clean verify`). A change outside these paths, for example only the documentation, does not start it.
 - A maintainer reviews the pull request.
@@ -135,7 +138,22 @@ For example: `fix(tagging): give each of two annotations in one place its elemen
 
 ---
 
-## 📝 DCO Requirements
+## 📝 CLA and DCO Requirements
+
+### Contributor License Agreement (CLA)
+
+Before we can merge your first pull request, you need to sign the OpenDataLoader Contributor License Agreement (CLA).
+You sign it once with your GitHub account, and it covers your later contributions.
+
+1. Open your pull request.
+2. CLA assistant comments on it with a link to the CLA.
+3. Read the CLA and sign it with your GitHub account.
+4. The CLA check on your pull request turns green.
+
+If you contribute on behalf of your employer, make sure your employer has authorized you to do so, as the CLA requires.
+For questions about the CLA, contact [open.dataloader@hancom.com](mailto:open.dataloader@hancom.com).
+
+### Developer Certificate of Origin (DCO)
 
 To sign the DCO (Developer Certificate of Origin), add `Signed-off-by` to your commit message:
 
