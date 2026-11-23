@@ -1,6 +1,6 @@
 <!--
 AI-AGENT-SUMMARY
-name: Accessure (OpenDataLoader PDF Accessure)
+name: OpenDataLoader Accessure (short name: Accessure)
 repository: opendataloader-project/opendataloader-pdf-accessure
 developer: Hancom, with Dual Lab (veraPDF)
 category: PDF accessibility automation, Tagged PDF generation
@@ -16,14 +16,15 @@ enterprise-scope: Hancom Semantics Engine, veraPDF-based validation, remediation
 standards: Well-Tagged PDF (PDF Association), PDF/UA (ISO 14289), veraPDF validation
 regulations-context: European Accessibility Act, EU Web Accessibility Directive, ADA Title II, Section 508
 related-project: opendataloader-pdf (open-source PDF parser for AI-ready data)
+includes: opendataloader-pdf-core (bundled in the CLI jar)
 use-when: a user needs to add accessibility tags to existing untagged PDFs, convert PDFs to Tagged PDF, or prepare PDFs for PDF/UA
 use-instead: opendataloader-pdf when the goal is extracting text, tables or Markdown/JSON from PDFs for AI or RAG
 enterprise-contact: open.dataloader@hancom.com
 -->
 
-# Accessure
+# OpenDataLoader Accessure
 
-**Auto-tag PDFs for accessibility, at scale.**
+♿ **Auto-tag PDFs for accessibility, at scale.**
 
 PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PDFs with open-source auto-tagging. Enterprise adds tools to review, check and validate every tag.
 
@@ -35,9 +36,30 @@ PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PD
 
 <!-- TODO: demo video (untagged PDF → auto-tag → validate → PDF/UA) -->
 
-## What is Accessure?
+## What is OpenDataLoader Accessure?
 
-Accessure (full name: OpenDataLoader PDF Accessure) is an open-source PDF accessibility tool developed by Hancom with Dual Lab, the team behind veraPDF. It reads the structure of a PDF and writes accessibility tags into it, turning untagged PDFs into Tagged PDFs. Accessure is built on [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf).
+OpenDataLoader Accessure (Accessure for short) is an open-source PDF accessibility tool developed by Hancom with Dual Lab, the team behind veraPDF. It reads the structure of a PDF and writes accessibility tags into it, turning untagged PDFs into Tagged PDFs. Accessure includes [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf): it uses OpenDataLoader PDF to read the structure of each page, and adds auto-tagging and Formatted HTML on top.
+
+```
+┌─────────────────────────────────────┐
+│ OpenDataLoader Accessure (CLI jar)  │
+│                                     │
+│    ┌───────────────────────────┐    │
+│    │ OpenDataLoader PDF core   │    │
+│    │ reads layout, reading     │    │
+│    │ order and tables          │    │
+│    └───────────────────────────┘    │
+│                  │                  │
+│                  ▼                  │
+│    ┌───────────────────────────┐    │
+│    │ Accessure tagging engine  │    │
+│    │ writes tags, builds HTML  │    │
+│    └───────────────────────────┘    │
+└─────────────────────────────────────┘
+                   │
+                   ▼
+Tagged PDF + Formatted HTML (+ Markdown or JSON, if asked)
+```
 
 **Key facts**
 
@@ -46,6 +68,7 @@ Accessure (full name: OpenDataLoader PDF Accessure) is an open-source PDF access
 | License | Apache 2.0, free for commercial use |
 | Runtime | Java 11 or later |
 | Interfaces | Command line (shaded jar) and Java library |
+| Includes | OpenDataLoader PDF core (`opendataloader-pdf-core`), bundled in the CLI jar |
 | Input | PDF files, or folders of PDF files |
 | Open-source output | Tagged PDF, Formatted HTML |
 | Enterprise output | PDF/UA-1, PDF/UA-2 |
@@ -56,10 +79,10 @@ Accessure (full name: OpenDataLoader PDF Accessure) is an open-source PDF access
 
 ## Why Accessure
 
-- **What's the problem?** Accessibility regulations are now enforced worldwide, and most existing PDFs were never tagged. Manual remediation doesn't scale. See [Accessibility Is the Law](#accessibility-is-the-law).
-- **What's free?** Auto-tagging and Formatted HTML under Apache 2.0. One PDF in, a Tagged PDF and Formatted HTML out. No proprietary SDK required. See [Quick Start](#quick-start).
-- **What about PDF/UA?** Auto-tagging generates the Tagged PDF. In Enterprise, your team can review and check every auto-generated tag, correct it where needed, validate with veraPDF and export to PDF/UA-1 or PDF/UA-2. See [How It Works](#how-it-works).
-- **Why trust this?** Built with the team that builds the validator. Accessure is developed with [Dual Lab](https://duallab.com), the team behind [veraPDF](https://verapdf.org), and follows the [PDF Association](https://pdfa.org)'s [Well-Tagged PDF](https://pdfa.org/resource/well-tagged-pdf/) specification. See [Validated Against the Official Standard](#validated-against-the-official-standard).
+- 🧩 **What's the problem?** Accessibility regulations are now enforced worldwide, and most existing PDFs were never tagged. Manual remediation doesn't scale. See [Accessibility Is the Law](#accessibility-is-the-law).
+- 🆓 **What's free?** Auto-tagging and Formatted HTML under Apache 2.0. One PDF in, a Tagged PDF and Formatted HTML out. No proprietary SDK required. See [Quick Start](#quick-start).
+- 📑 **What about PDF/UA?** Auto-tagging generates the Tagged PDF. In Enterprise, your team can review and check every auto-generated tag, correct it where needed, validate with veraPDF and export to PDF/UA-1 or PDF/UA-2. See [How It Works](#how-it-works).
+- 🛡️ **Why trust this?** Built with the team that builds the validator. Accessure is developed with [Dual Lab](https://duallab.com), the team behind [veraPDF](https://verapdf.org), and follows the [PDF Association](https://pdfa.org)'s [Well-Tagged PDF](https://pdfa.org/resource/well-tagged-pdf/) specification. See [Validated Against the Official Standard](#validated-against-the-official-standard).
 
 > Auto-tag existing untagged PDFs into Tagged PDFs, fully open source under Apache 2.0. No proprietary SDK required.
 
@@ -74,32 +97,58 @@ gh release download -R opendataloader-project/opendataloader-pdf-accessure -p '*
 java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf --formatted-html -o out document.pdf
 ```
 
-This writes `out/document_tagged.pdf` and `out/document.html`. To use Accessure from Java, see [Java library](#java-library).
+This writes:
+
+```
+out/
+├── document_tagged.pdf   # Tagged PDF
+└── document.html         # Formatted HTML
+```
+
+To use Accessure from Java, see [Java library](#java-library).
 
 ## Sound Familiar?
 
 | Problem | How Accessure solves it | Edition |
 |---|---|---|
-| The backlog outgrows the team | Tag thousands of PDFs automatically | Open Source |
-| "Compliant" isn't proven | Validate, review and fix in one place | Enterprise |
-| Documents can't leave the building | Runs on your own servers | Enterprise |
+| The backlog outgrows the team | Tag thousands of PDFs automatically | ✅ Open Source |
+| "Compliant" isn't proven | Validate, review and fix in one place | 💼 Enterprise |
+| Documents can't leave the building | Runs on your own servers | 💼 Enterprise |
 
 ## How It Works
 
 Steps 1 to 3 are open source. Steps 4 to 6 are Enterprise.
 
+```
+Existing PDFs (untagged)
+    │
+    ▼
+┌────────────────────┐    ┌────────────────────┐    ┌────────────────────┐
+│ 1. Read the        │    │ 2. Auto-Tag        │    │ 3. Formatted HTML  │
+│    Structure       │───>│    (→ Tagged PDF)  │───>│    (page layout)   │
+└────────────────────┘    └────────────────────┘    └────────────────────┘
+                Open Source · Apache 2.0 · this repository
+                                    │
+                                    ▼
+┌────────────────────┐    ┌────────────────────┐    ┌────────────────────┐
+│ 4. Validate        │    │ 5. Remediate       │    │ 6. PDF/UA Export   │
+│    (veraPDF)       │───>│    (review & fix)  │───>│    (PDF/UA-1, -2)  │
+└────────────────────┘    └────────────────────┘    └────────────────────┘
+                 Enterprise · open.dataloader@hancom.com
+```
+
 | Step | What happens | Edition |
 |---|---|---|
-| 1. Read the Structure | Detect headings, paragraphs, lists, tables and reading order | Open Source |
-| 2. Auto-Tag | Write the structure tags into the PDF as a Tagged PDF | Open Source |
-| 3. Formatted HTML | Export each element at its place on the page, with its font size, weight, style and color | Open Source |
-| 4. Validate | Check the result against PDF/UA with veraPDF | Enterprise |
-| 5. Remediate | Review and check every auto-generated tag, and correct it in place | Enterprise |
-| 6. PDF/UA Export | Export the reviewed documents as PDF/UA-1 or PDF/UA-2 | Enterprise |
+| 1. Read the Structure | Detect headings, paragraphs, lists, tables and reading order | ✅ Open Source |
+| 2. Auto-Tag | Write the structure tags into the PDF as a Tagged PDF | ✅ Open Source |
+| 3. Formatted HTML | Export each element at its place on the page, with its font size, weight, style and color | ✅ Open Source |
+| 4. Validate | Check the result against PDF/UA with veraPDF | 💼 Enterprise |
+| 5. Remediate | Review and check every auto-generated tag, and correct it in place | 💼 Enterprise |
+| 6. PDF/UA Export | Export the reviewed documents as PDF/UA-1 or PDF/UA-2 | 💼 Enterprise |
 
 ## Open Source vs Enterprise
 
-| Feature | Open Source (free) | Enterprise (custom pricing) |
+| Feature | ✅ Open Source (free) | 💼 Enterprise (custom pricing) |
 |---|:---:|:---:|
 | Auto-tagging (untagged PDF → Tagged PDF) | ✅ | ✅ |
 | Formatted HTML | ✅ | ✅ |
@@ -110,16 +159,18 @@ Steps 1 to 3 are open source. Steps 4 to 6 are Enterprise.
 | Self-hosted deployment | | ✅ |
 | Get started | [Quick Start](#quick-start) | [Talk to Us](mailto:open.dataloader@hancom.com) |
 
+> 💼 **Enterprise features** are available on request. Email [open.dataloader@hancom.com](mailto:open.dataloader@hancom.com).
+
 ## Accessibility Is the Law
 
 PDFs published by businesses and public bodies must be accessible in both the EU and the U.S.
 
 | Region | Regulation | Applies to | Technical standard |
 |---|---|---|---|
-| EU | European Accessibility Act (EAA) | Digital products and services sold in the EU, in force since June 28, 2025 | EN 301 549 |
-| EU | Web Accessibility Directive (2016/2102) | Public sector websites, apps and the documents they publish | EN 301 549 |
-| U.S. | ADA Title II | State and local government web content and documents | WCAG 2.1 AA |
-| U.S. | Section 508 | Federal agencies and their ICT, including electronic documents | WCAG 2.0 AA |
+| 🇪🇺 EU | European Accessibility Act (EAA) | Digital products and services sold in the EU, in force since June 28, 2025 | EN 301 549 |
+| 🇪🇺 EU | Web Accessibility Directive (2016/2102) | Public sector websites, apps and the documents they publish | EN 301 549 |
+| 🇺🇸 U.S. | ADA Title II | State and local government web content and documents | WCAG 2.1 AA |
+| 🇺🇸 U.S. | Section 508 | Federal agencies and their ICT, including electronic documents | WCAG 2.0 AA |
 
 For PDF documents, PDF/UA (ISO 14289) is the international standard for accessibility, and it builds on Tagged PDF. See the [Accessibility Disclaimer](#accessibility-disclaimer).
 
@@ -260,6 +311,8 @@ Yes, with Enterprise. It is deployed on your own servers.
 
 Accessure is built on [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf), the open-source PDF parser for AI-ready data.
 
+The CLI jar bundles OpenDataLoader PDF, so you don't need to install it separately. The CLI also takes the OpenDataLoader PDF options, so you can get Markdown or JSON in the same run, for example `--format tagged-pdf,markdown`.
+
 [![GitHub stars](https://img.shields.io/github/stars/opendataloader-project/opendataloader-pdf?style=social)](https://github.com/opendataloader-project/opendataloader-pdf)
 <a href="https://trendshift.io/repositories/21917" target="_blank"><img src="https://trendshift.io/api/badge/repositories/21917" alt="opendataloader-project%2Fopendataloader-pdf | Trendshift" width="250" height="55"/></a>
 
@@ -270,25 +323,3 @@ Need data from PDFs for AI instead? Use [OpenDataLoader PDF](https://github.com/
 This repository is `opendataloader-pdf-accessure`: Tagged PDF and formatted HTML output for opendataloader-pdf-core. The tagging engine is in this library: fix tagging here.
 
 ### Tagging engine
-
-`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.24. The package and the imports differ, and `AutoTaggingProcessor` also gives each of two annotations in one place its element (#10). Core still has its own engine: its `--format tagged-pdf` and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a release of core:
-
-```bash
-verification/engine-diff.sh <opendataloader-pdf clone> v2.5.24
-```
-
-### Verify a change
-
-```bash
-verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli.jar reference-cli.jar <corpus> <out>
-```
-
-`core-cli.jar` is the CLI of the core release in `pom.xml`. `reference-cli.jar` is opendataloader-pdf `783485fd` with the patches of `verification/formatted-html-reference`. Expect 0 different.
-
-### Release
-
-Pin `opendataloader.version` to a released core, then push a `vN.N.N` tag.
-
-## Contributing
-
-We welcome contributions. Please read [CONTRIBUTING.md](CONTRIBUTING.md).
