@@ -60,13 +60,14 @@ components: the `THIRD_PARTY/` folder of this repository.
 
 ## Tagging engine
 
-`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.22.
-Only the package and the imports differ. Core still has its own engine: its `--format tagged-pdf`
+`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.24.
+The package and the imports differ, and `AutoTaggingProcessor` also gives each of two annotations
+in one place its element (#10). Core still has its own engine: its `--format tagged-pdf`
 and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a
 release of core:
 
 ```bash
-verification/engine-diff.sh <opendataloader-pdf clone> v2.5.22
+verification/engine-diff.sh <opendataloader-pdf clone> v2.5.24
 ```
 
 ## Verify a change
