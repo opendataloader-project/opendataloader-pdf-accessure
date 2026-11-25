@@ -22,8 +22,7 @@
  * {@code org.opendataloader.pdf.processors.AutoTaggingProcessor}, and
  * {@code org.opendataloader.pdf.autotagging.ChunksWriter}, {@code FormUses} and
  * {@code OperatorStreamKey}). The package and the imports differ, and {@code AutoTaggingProcessor}
- * also gives each of two annotations in one place its element; {@code verification/engine-diff.sh}
- * shows it.
+ * also gives each of two annotations in one place its element.
  *
  * <p>This package is not an API. Callers use {@link org.opendataloader.pdf.accessure.tagging}.
  */

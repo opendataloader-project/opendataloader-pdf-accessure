@@ -313,19 +313,7 @@ This repository is `opendataloader-pdf-accessure`: Tagged PDF and formatted HTML
 
 ### Tagging engine
 
-`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.24. The package and the imports differ, and `AutoTaggingProcessor` also gives each of two annotations in one place its element (#10). Core still has its own engine: its `--format tagged-pdf` and its `AutoTagger` use it. This library and its CLI use the copy. To compare the copy with a release of core:
-
-```bash
-verification/engine-diff.sh <opendataloader-pdf clone> v2.5.24
-```
-
-### Verify a change
-
-```bash
-verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli.jar <corpus> <out>
-```
-
-`core-cli.jar` is the CLI of the core release in `pom.xml`. The script compares the outputs of accessure with the outputs of core, with the same options; formatted HTML is not compared, because core has none. Expect 0 different.
+`org.opendataloader.pdf.accessure.tagging.engine` is a copy of the tagging engine of core 2.5.24. The package and the imports differ, and `AutoTaggingProcessor` also gives each of two annotations in one place its element (#10). Core still has its own engine: its `--format tagged-pdf` and its `AutoTagger` use it. This library and its CLI use the copy.
 
 ### Release
 
