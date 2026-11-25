@@ -9,9 +9,6 @@ Run-dependent parts (found by running one jar twice on the same input):
   - annotated PDF (<name>_annotated.pdf): core writes its layers in no fixed order, which moves
     their object numbers; it is compared as its objects, with each layer named by its /Name and
     each list of layers as a set (see canonical_annotated_pdf)
-HTML: an <img> is rewritten to one form (src, alt, style), so that an image without a
-description compares equal whether it has alt="" (core, accessure) or no alt (the formatted-html
-branch of opendataloader-pdf).
 
 --skip-html leaves the .html files out, to compare the other outputs of a run with formatted HTML
 against a run with core's HTML.
@@ -188,20 +185,8 @@ def strip_keys(value):
     return value
 
 
-IMG = re.compile(rb'<img src="([^"]*)"\s*(?:alt="([^"]*)")?\s*(style="[^"]*")?\s*>')
-
-
-def canonical_img(m):
-    out = b'<img src="' + m.group(1) + b'" alt="' + (m.group(2) or b"") + b'"'
-    if m.group(3):
-        out += b" " + m.group(3)
-    return out + b">"
-
-
 def normalize(path, data):
     name = os.path.basename(path)
-    if name.endswith(".html") and name != "evidence-report.html":
-        return IMG.sub(canonical_img, data)
     if name.endswith(".json"):
         try:
             return json.dumps(strip_keys(json.loads(data)), sort_keys=True).encode()

@@ -322,10 +322,10 @@ verification/engine-diff.sh <opendataloader-pdf clone> v2.5.24
 ### Verify a change
 
 ```bash
-verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli.jar reference-cli.jar <corpus> <out>
+verification/golden.sh target/opendataloader-pdf-accessure-*-shaded.jar core-cli.jar <corpus> <out>
 ```
 
-`core-cli.jar` is the CLI of the core release in `pom.xml`. `reference-cli.jar` is opendataloader-pdf `783485fd` with the patches of `verification/formatted-html-reference`. Expect 0 different.
+`core-cli.jar` is the CLI of the core release in `pom.xml`. The script compares the outputs of accessure with the outputs of core, with the same options; formatted HTML is not compared, because core has none. Expect 0 different.
 
 ### Release
 
