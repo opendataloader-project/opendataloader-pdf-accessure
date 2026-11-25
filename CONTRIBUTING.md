@@ -84,8 +84,7 @@ To report a security issue, see [SECURITY.md](.github/SECURITY.md). Do not open 
    `target/` then has the thin jar (the library) and the shaded jar (the CLI).
 
 5. Make your changes, **test** them, and commit them with a sign-off (`git commit -s`, see
-   [CLA and DCO Requirements](#-cla-and-dco-requirements)). To check a change of the tagging engine against core, see
-   "Verify a change" in the [README](./README.md).
+   [CLA and DCO Requirements](#-cla-and-dco-requirements)).
 6. **Push** your branch:
 
    ```bash
