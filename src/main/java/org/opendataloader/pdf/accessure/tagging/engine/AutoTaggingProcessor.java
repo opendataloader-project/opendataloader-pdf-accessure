@@ -1304,6 +1304,8 @@ public class AutoTaggingProcessor {
                 // The entry's text and its link go in a Reference, not straight
                 // in the TOCI: ISO 32005 lets a TOCI hold Lbl, Reference,
                 // NonStruct, P and TOC, but no Link and no content of its own.
+                // A Reference holds no TOC, so the entry's own table of contents
+                // (its subentries, from a source's tags) follows the Reference.
                 COSObject referenceObject = addStructElement(tocItemObject, cosDocument, TaggedPDFConstants.REFERENCE,
                     child.getPageNumber());
                 SemanticTextNode tocItemTextNode = new SemanticTextNode();
@@ -1311,8 +1313,14 @@ public class AutoTaggingProcessor {
                     tocItemTextNode.add(line);
                 }
                 processTextNode(tocItemTextNode, referenceObject);
-                addKids(tocItem.getContents(), referenceObject, cosDocument);
+                List<IObject> entryContents = new ArrayList<>();
+                List<IObject> subentries = new ArrayList<>();
+                for (IObject content : tocItem.getContents()) {
+                    (content instanceof SemanticTOC ? subentries : entryContents).add(content);
+                }
+                addKids(entryContents, referenceObject, cosDocument);
                 discardIfEmpty(tocItemObject, referenceObject);
+                addKids(subentries, tocItemObject, cosDocument);
                 discardIfEmpty(tocObject, tocItemObject);
             }
         }

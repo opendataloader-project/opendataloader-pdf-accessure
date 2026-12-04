@@ -191,15 +191,16 @@ class AutoTaggerTest {
     }
 
     /**
-     * A table of contents read from the source's tags, each entry a TOCI over a Link. The text and
-     * the link of an entry go in a Reference: a TOCI holds neither a Link nor content of its own
-     * (ISO 32005, Table 5).
+     * A table of contents read from the source's tags, each entry a TOCI over a Link, and the second
+     * entry with subentries of its own. The text and the link of an entry go in a Reference: a TOCI
+     * holds neither a Link nor content of its own (ISO 32005, Table 5). The subentries' TOC follows
+     * the Reference in the TOCI, as a Reference holds no TOC.
      */
     @Test
     void aTableOfContentsEntryHoldsItsTextAndLinkInAReference() throws Exception {
         Path source = tempDir.resolve("toc.pdf");
         Path tagged = tempDir.resolve("toc-tagged.pdf");
-        String[] entries = {"Introduction 1", "Methods 2"};
+        String[] entries = {"Introduction 1", "Methods 2", "Sampling 3"};
         try (PDDocument document = new PDDocument()) {
             PDPage page = new PDPage();
             document.addPage(page);
@@ -231,9 +232,16 @@ class AutoTaggerTest {
             page.setStructParents(0);
             COSArray pageElements = new COSArray();
             Map<Integer, COSObjectable> parents = new HashMap<>();
+            PDStructureElement tocOfEntry = toc;
             for (int i = 0; i < entries.length; i++) {
-                PDStructureElement item = new PDStructureElement("TOCI", toc);
-                toc.appendKid(item);
+                if (i == 2) {
+                    // The third entry is a subentry of the second.
+                    PDStructureElement second = (PDStructureElement) toc.getKids().get(1);
+                    tocOfEntry = new PDStructureElement("TOC", second);
+                    second.appendKid(tocOfEntry);
+                }
+                PDStructureElement item = new PDStructureElement("TOCI", tocOfEntry);
+                tocOfEntry.appendKid(item);
                 PDStructureElement link = new PDStructureElement("Link", item);
                 item.appendKid(link);
                 link.setPage(page);
@@ -270,22 +278,35 @@ class AutoTaggerTest {
         }
 
         try (PDDocument document = Loader.loadPDF(tagged.toFile())) {
+            org.apache.pdfbox.cos.COSDictionary root = document.getDocumentCatalog().getStructureTreeRoot().getCOSObject();
             List<org.apache.pdfbox.cos.COSDictionary> items = new ArrayList<>();
-            collect(document.getDocumentCatalog().getStructureTreeRoot().getCOSObject(), "TOCI", items);
+            collect(root, "TOCI", items);
             assertThat(items).hasSize(entries.length);
-            List<String> linkParents = new ArrayList<>();
+            List<String> itemKids = new ArrayList<>();
             for (org.apache.pdfbox.cos.COSDictionary item : items) {
                 for (COSBase kid : kids(item)) {
-                    assertThat(kid).as("a TOCI kid is an element, not content").isInstanceOf(org.apache.pdfbox.cos.COSDictionary.class);
-                    assertThat(((org.apache.pdfbox.cos.COSDictionary) kid).getNameAsString(COSName.S)).isEqualTo("Reference");
-                }
-                List<org.apache.pdfbox.cos.COSDictionary> links = new ArrayList<>();
-                collect(item, "Link", links);
-                for (org.apache.pdfbox.cos.COSDictionary link : links) {
-                    linkParents.add(((org.apache.pdfbox.cos.COSDictionary) link.getDictionaryObject(COSName.P)).getNameAsString(COSName.S));
+                    assertThat(kid).as("a TOCI kid is an element, not content")
+                        .isInstanceOf(org.apache.pdfbox.cos.COSDictionary.class);
+                    itemKids.add(((org.apache.pdfbox.cos.COSDictionary) kid).getNameAsString(COSName.S));
                 }
             }
-            assertThat(linkParents).containsExactly("Reference", "Reference");
+            assertThat(itemKids).containsExactly("Reference", "Reference", "TOC", "Reference");
+
+            List<org.apache.pdfbox.cos.COSDictionary> references = new ArrayList<>();
+            collect(root, "Reference", references);
+            for (org.apache.pdfbox.cos.COSDictionary reference : references) {
+                List<org.apache.pdfbox.cos.COSDictionary> tocs = new ArrayList<>();
+                collect(reference, "TOC", tocs);
+                assertThat(tocs).as("a Reference holds no TOC").isEmpty();
+            }
+            List<org.apache.pdfbox.cos.COSDictionary> links = new ArrayList<>();
+            collect(root, "Link", links);
+            List<String> linkParents = new ArrayList<>();
+            for (org.apache.pdfbox.cos.COSDictionary link : links) {
+                linkParents.add(((org.apache.pdfbox.cos.COSDictionary) link.getDictionaryObject(COSName.P))
+                    .getNameAsString(COSName.S));
+            }
+            assertThat(linkParents).containsExactly("Reference", "Reference", "Reference");
         }
     }
 
