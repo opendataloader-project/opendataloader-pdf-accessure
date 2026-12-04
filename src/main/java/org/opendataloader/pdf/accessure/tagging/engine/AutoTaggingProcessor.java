@@ -1301,12 +1301,19 @@ public class AutoTaggingProcessor {
                 SemanticTOCI tocItem = ((SemanticTOCI)child);
                 COSObject tocItemObject = addStructElement(tocObject, cosDocument, TaggedPDFConstants.TOCI, child.getPageNumber());
                 tocItemObject.setKey(ASAtom.REF, COSArray.construct());
+                // The entry's text and its link go in a Reference, not straight
+                // in the TOCI: ISO 32005 lets a TOCI hold Lbl, Reference,
+                // NonStruct, P and TOC, but no Link and no content of its own.
+                COSObject referenceObject = addStructElement(tocItemObject, cosDocument, TaggedPDFConstants.REFERENCE,
+                    child.getPageNumber());
                 SemanticTextNode tocItemTextNode = new SemanticTextNode();
                 for (TextLine line : tocItem.getLines()) {
                     tocItemTextNode.add(line);
                 }
-                processTextNode(tocItemTextNode, tocItemObject);
-                addKids(tocItem.getContents(), tocItemObject, cosDocument);
+                processTextNode(tocItemTextNode, referenceObject);
+                addKids(tocItem.getContents(), referenceObject, cosDocument);
+                discardIfEmpty(tocItemObject, referenceObject);
+                discardIfEmpty(tocObject, tocItemObject);
             }
         }
     }
