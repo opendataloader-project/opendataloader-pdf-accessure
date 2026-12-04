@@ -15,6 +15,27 @@
  */
 package org.opendataloader.pdf.accessure.tagging;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.COSObjectable;
+import org.apache.pdfbox.pdmodel.common.PDNumberTreeNode;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDMarkInfo;
+import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDObjectReference;
+import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDParentTreeValue;
+import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureElement;
+import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureTreeRoot;
+import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDMarkedContent;
+import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opendataloader.pdf.accessure.TestPdfs;
@@ -30,6 +51,10 @@ import org.verapdf.pd.structure.PDStructTreeRoot;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -164,5 +189,129 @@ class AutoTaggerTest {
             assertThat(types).containsExactly("Link", "Link");
         }
     }
-}
 
+    /**
+     * A table of contents read from the source's tags, each entry a TOCI over a Link. The text and
+     * the link of an entry go in a Reference: a TOCI holds neither a Link nor content of its own
+     * (ISO 32005, Table 5).
+     */
+    @Test
+    void aTableOfContentsEntryHoldsItsTextAndLinkInAReference() throws Exception {
+        Path source = tempDir.resolve("toc.pdf");
+        Path tagged = tempDir.resolve("toc-tagged.pdf");
+        String[] entries = {"Introduction 1", "Methods 2"};
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                for (int i = 0; i < entries.length; i++) {
+                    org.apache.pdfbox.cos.COSDictionary properties = new org.apache.pdfbox.cos.COSDictionary();
+                    properties.setInt(COSName.MCID, i);
+                    content.beginMarkedContent(COSName.getPDFName("Link"), PDPropertyList.create(properties));
+                    content.beginText();
+                    content.setFont(font, 12);
+                    content.newLineAtOffset(100, 700 - 20 * i);
+                    content.showText(entries[i]);
+                    content.endText();
+                    content.endMarkedContent();
+                }
+            }
+
+            PDStructureTreeRoot root = new PDStructureTreeRoot();
+            document.getDocumentCatalog().setStructureTreeRoot(root);
+            PDMarkInfo markInfo = new PDMarkInfo();
+            markInfo.setMarked(true);
+            document.getDocumentCatalog().setMarkInfo(markInfo);
+            PDStructureElement body = new PDStructureElement("Document", root);
+            root.appendKid(body);
+            PDStructureElement toc = new PDStructureElement("TOC", body);
+            body.appendKid(toc);
+
+            page.setStructParents(0);
+            COSArray pageElements = new COSArray();
+            Map<Integer, COSObjectable> parents = new HashMap<>();
+            for (int i = 0; i < entries.length; i++) {
+                PDStructureElement item = new PDStructureElement("TOCI", toc);
+                toc.appendKid(item);
+                PDStructureElement link = new PDStructureElement("Link", item);
+                item.appendKid(link);
+                link.setPage(page);
+                org.apache.pdfbox.cos.COSDictionary properties = new org.apache.pdfbox.cos.COSDictionary();
+                properties.setInt(COSName.MCID, i);
+                link.appendKid(PDMarkedContent.create(COSName.getPDFName("Link"), properties));
+
+                PDAnnotationLink annotation = new PDAnnotationLink();
+                annotation.setRectangle(new PDRectangle(98, 696 - 20 * i, 120, 16));
+                PDActionURI uri = new PDActionURI();
+                uri.setURI("https://example.org/part-" + (i + 1));
+                annotation.setAction(uri);
+                annotation.setStructParent(1 + i);
+                page.getAnnotations().add(annotation);
+                PDObjectReference reference = new PDObjectReference();
+                reference.setReferencedObject(annotation);
+                link.appendKid(reference);
+
+                pageElements.add(link);
+                parents.put(1 + i, link);
+            }
+            parents.put(0, new PDParentTreeValue(pageElements));
+            PDNumberTreeNode parentTree = new PDNumberTreeNode(PDParentTreeValue.class);
+            parentTree.setNumbers(parents);
+            root.setParentTree(parentTree);
+            root.setParentTreeNextKey(1 + entries.length);
+            document.save(source.toFile());
+        }
+
+        Config config = new Config();
+        config.setUseStructTree(true);
+        try (TaggingResult result = AutoTagger.tag(source.toString(), config, null)) {
+            result.saveTo(tagged.toString());
+        }
+
+        try (PDDocument document = Loader.loadPDF(tagged.toFile())) {
+            List<org.apache.pdfbox.cos.COSDictionary> items = new ArrayList<>();
+            collect(document.getDocumentCatalog().getStructureTreeRoot().getCOSObject(), "TOCI", items);
+            assertThat(items).hasSize(entries.length);
+            List<String> linkParents = new ArrayList<>();
+            for (org.apache.pdfbox.cos.COSDictionary item : items) {
+                for (COSBase kid : kids(item)) {
+                    assertThat(kid).as("a TOCI kid is an element, not content").isInstanceOf(org.apache.pdfbox.cos.COSDictionary.class);
+                    assertThat(((org.apache.pdfbox.cos.COSDictionary) kid).getNameAsString(COSName.S)).isEqualTo("Reference");
+                }
+                List<org.apache.pdfbox.cos.COSDictionary> links = new ArrayList<>();
+                collect(item, "Link", links);
+                for (org.apache.pdfbox.cos.COSDictionary link : links) {
+                    linkParents.add(((org.apache.pdfbox.cos.COSDictionary) link.getDictionaryObject(COSName.P)).getNameAsString(COSName.S));
+                }
+            }
+            assertThat(linkParents).containsExactly("Reference", "Reference");
+        }
+    }
+
+    private static List<COSBase> kids(org.apache.pdfbox.cos.COSDictionary element) {
+        COSBase k = element.getDictionaryObject(COSName.K);
+        List<COSBase> kids = new ArrayList<>();
+        if (k instanceof COSArray) {
+            for (COSBase kid : (COSArray) k) {
+                kids.add(kid instanceof org.apache.pdfbox.cos.COSObject ? ((org.apache.pdfbox.cos.COSObject) kid).getObject() : kid);
+            }
+        } else if (k != null) {
+            kids.add(k);
+        }
+        return kids;
+    }
+
+    private static void collect(org.apache.pdfbox.cos.COSDictionary element, String type, List<org.apache.pdfbox.cos.COSDictionary> found) {
+        for (COSBase kid : kids(element)) {
+            if (kid instanceof org.apache.pdfbox.cos.COSDictionary && !COSName.OBJR.equals(((org.apache.pdfbox.cos.COSDictionary) kid).getCOSName(COSName.TYPE))
+                    && !COSName.getPDFName("MCR").equals(((org.apache.pdfbox.cos.COSDictionary) kid).getCOSName(COSName.TYPE))) {
+                org.apache.pdfbox.cos.COSDictionary child = (org.apache.pdfbox.cos.COSDictionary) kid;
+                if (type.equals(child.getNameAsString(COSName.S))) {
+                    found.add(child);
+                }
+                collect(child, type, found);
+            }
+        }
+    }
+}
