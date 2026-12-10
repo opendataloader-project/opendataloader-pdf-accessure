@@ -103,7 +103,7 @@ public final class Main {
                 printHelp(options);
                 return 0;
             }
-            main = new Main(CLIOptions.createConfigFromCommandLine(commandLine),
+            main = new Main(AccessureOptions.createCoreConfigFromCommandLine(commandLine),
                 AccessureOptions.createConfigFromCommandLine(commandLine));
         } catch (ParseException | IllegalArgumentException exception) {
             System.out.println(exception.getMessage());

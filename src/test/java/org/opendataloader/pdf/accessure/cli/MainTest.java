@@ -58,17 +58,46 @@ class MainTest {
     }
 
     @Test
-    void formattedHtmlIsAnOptionOfAccessureAndTaggedPdfAFormatOfCore() throws Exception {
+    void formattedHtmlAndTaggedPdfAreReadByAccessureAndCoreGetsTheOtherFormats() throws Exception {
         CommandLine commandLine = new DefaultParser().parse(AccessureOptions.defineOptions(),
             new String[] {"-f", "json,tagged-pdf", "--formatted-html", "in.pdf"});
 
-        Config config = CLIOptions.createConfigFromCommandLine(commandLine);
+        Config config = AccessureOptions.createCoreConfigFromCommandLine(commandLine);
         AccessureConfig accessureConfig = AccessureOptions.createConfigFromCommandLine(commandLine);
 
         assertThat(accessureConfig.isGenerateFormattedHtml()).isTrue();
-        assertThat(config.isGenerateTaggedPDF()).isTrue();
+        assertThat(accessureConfig.isGenerateTaggedPdf()).isTrue();
+        assertThat(config.isGenerateTaggedPDF()).isFalse();
         assertThat(config.isGenerateJSON()).isTrue();
         assertThat(config.isGenerateHtml()).isFalse();
+    }
+
+    @Test
+    void coreGetsTheCommandLineWithoutTaggedPdf() throws Exception {
+        CommandLine commandLine = new DefaultParser().parse(AccessureOptions.defineOptions(),
+            new String[] {"-f", "Tagged-PDF , markdown", "--quiet", "in.pdf", "out.pdf"});
+
+        CommandLine core = AccessureOptions.coreCommandLine(commandLine);
+
+        assertThat(core.getOptionValues(CLIOptions.FORMAT_LONG_OPTION)).containsExactly(" markdown");
+        assertThat(core.hasOption(CLIOptions.QUIET_OPTION)).isTrue();
+        assertThat(core.getArgList()).containsExactly("in.pdf", "out.pdf");
+    }
+
+    @Test
+    void taggedPdfAloneWritesOnlyTheTaggedPdf() throws IOException {
+        int exitCode = Main.run(new String[] {"-o", tempDir.toString(), "-f", "tagged-pdf", "--quiet", TestPdfs.LOREM});
+
+        assertThat(exitCode).isZero();
+        assertThat(files()).containsExactly("lorem_tagged.pdf");
+    }
+
+    @Test
+    void aTaggedPdfIsNotWrittenToStdout() {
+        assertThat(Main.run(new String[] {"-f", "tagged-pdf", "--to-stdout", TestPdfs.LOREM})).isEqualTo(2);
+        assertThat(Main.run(new String[] {"-f", "text,tagged-pdf", "--to-stdout", TestPdfs.LOREM})).isEqualTo(2);
+        assertThat(out.toString(StandardCharsets.UTF_8))
+            .contains("Option --to-stdout supports exactly one format: --format text or --format markdown.");
     }
 
     @Test
@@ -114,7 +143,8 @@ class MainTest {
     void withoutAnInputTheHelpListsTheOptionOfAccessure() {
         assertThat(Main.run(new String[0])).isZero();
 
-        assertThat(out.toString(StandardCharsets.UTF_8)).contains("--formatted-html").contains("--format");
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("--formatted-html").contains("--format")
+            .contains("tagged-pdf");
     }
 
     private List<String> files() throws IOException {
