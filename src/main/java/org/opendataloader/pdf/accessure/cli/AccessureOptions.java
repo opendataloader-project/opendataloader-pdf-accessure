@@ -32,7 +32,7 @@ import java.util.Set;
 
 /**
  * The command line options of this library, beside those of opendataloader-pdf-core
- * ({@link CLIOptions}). {@code --format tagged-pdf} is a value of the {@code --format} option of core that this
+ * ({@link CLIOptions}). {@code tagged-pdf} is a value of {@code --format} that only this
  * library reads: core gets the command line without it, and
  * {@link org.opendataloader.pdf.accessure.api.AccessureOutputWriter} writes the tagged PDF.
  */

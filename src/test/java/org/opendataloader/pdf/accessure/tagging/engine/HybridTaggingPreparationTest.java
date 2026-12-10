@@ -50,8 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * Step 1 of {@link HybridTaggingPreparation}: a backend reads text off the page image, and when the page draws
  * that text as outlines there is no text operator to match it to. The outlines inside the node's box are its
  * content. The cases of {@code HybridDrawnTextTest} of opendataloader-pdf-core 2.5.25, whose hybrid enrichment did
- * this step; here the contents are as an extraction leaves them when core does not: the node holds what OCR read,
- * and the native text is in the node that took it.
+ * this step; here the contents are as a hybrid extraction of core leaves them: the node holds what OCR read, and the
+ * native text is in the node that took it.
  */
 class HybridTaggingPreparationTest {
 
@@ -155,7 +155,7 @@ class HybridTaggingPreparationTest {
         assertFalse(chunksOf(overNothing).get(0) instanceof DrawnTextChunk);
     }
 
-    /** Outlines that a node holds already, as when core gave them, are not handed out again. */
+    /** Outlines that a node holds already, from an earlier call, are not handed out again. */
     @Test
     void outlinesThatANodeHoldsAreNotHandedOutAgain() throws Exception {
         openTwoOutlinedLetters();
