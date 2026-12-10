@@ -27,15 +27,26 @@ import org.verapdf.wcag.algorithms.entities.geometry.BoundingBox;
  * gives the element the value as /ActualText, which is what a reader hears;
  * the operators themselves carry no text a reader could extract.
  *
- * <p>A copy of the class of opendataloader-pdf-core 2.5.25, whose hybrid mode gave
+ * <p>{@link HybridTaggingPreparation} makes them for a hybrid extraction of core. A caller that
+ * builds the contents of a page itself makes one for each text it reads off outlines, adds the
+ * operators that {@link PagePaints#takeInside} gives for its box to {@link #getStreamInfos()},
+ * and puts it in a text line of the node. The tagger then tags the node as above.
+ *
+ * <p>It started as a copy of the class of opendataloader-pdf-core 2.5.25, whose hybrid mode gave
  * the outlines to the text for its own tagged PDF.
  */
-final class DrawnTextChunk extends TextChunk {
+public final class DrawnTextChunk extends TextChunk {
 
     /** A size for the line's geometry; the drawing has no font. */
     private static final double FONT_SIZE = 12.0;
 
-    DrawnTextChunk(BoundingBox boundingBox, String text) {
+    /**
+     * A chunk with no stream infos yet.
+     *
+     * @param boundingBox where the page draws the text
+     * @param text        what OCR read, the /ActualText of the element
+     */
+    public DrawnTextChunk(BoundingBox boundingBox, String text) {
         super(boundingBox, text, FONT_SIZE, FONT_SIZE);
         adjustSymbolEndsToBoundingBox(null);
     }

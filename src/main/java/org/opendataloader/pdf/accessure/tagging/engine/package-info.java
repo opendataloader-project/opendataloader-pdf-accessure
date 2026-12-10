@@ -26,6 +26,8 @@
  * also gives each of two annotations in one place its element. Core 2.6.0 and later have no
  * tagged PDF output.
  *
- * <p>This package is not an API. Callers use {@link org.opendataloader.pdf.accessure.tagging}.
+ * <p>This package is not an API. Callers use {@link org.opendataloader.pdf.accessure.tagging}. A caller
+ * that builds the contents of a page itself also uses {@link PagePaints} and {@link DrawnTextChunk}, for
+ * text that the page draws as outlines.
  */
 package org.opendataloader.pdf.accessure.tagging.engine;
