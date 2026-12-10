@@ -16,7 +16,6 @@
 package org.opendataloader.pdf.accessure.tagging.engine;
 
 import org.opendataloader.pdf.contentstream.ContentStreamTokens;
-import org.opendataloader.pdf.entities.DrawnTextChunk;
 import org.opendataloader.pdf.entities.SemanticFormula;
 import org.opendataloader.pdf.entities.TableCellTextChunk;
 import org.opendataloader.pdf.hybrid.ElementMetadata;
@@ -37,6 +36,8 @@ import org.verapdf.pd.PDResources;
 import org.verapdf.tools.StaticResources;
 import org.verapdf.wcag.algorithms.entities.IObject;
 import org.verapdf.wcag.algorithms.entities.SemanticHeaderOrFooter;
+import org.verapdf.wcag.algorithms.entities.SemanticTOC;
+import org.verapdf.wcag.algorithms.entities.SemanticTOCI;
 import org.verapdf.wcag.algorithms.entities.SemanticTextNode;
 import org.verapdf.wcag.algorithms.entities.content.TextChunk;
 import org.verapdf.wcag.algorithms.entities.content.TextColumn;
@@ -60,6 +61,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -84,6 +86,9 @@ import java.util.logging.Logger;
  * StreamInfo already, so it gives the same contents whether core prepared them or not. The code of step 2 and of
  * the helpers is that of opendataloader-pdf-core 2.5.25; the native text of a page is read from the finished
  * contents: the chunks that carry a StreamInfo, outlines left out.
+ *
+ * <p>Core gave its outlines to the text as a chunk of its own class. Before step 1, each such chunk becomes a
+ * {@link DrawnTextChunk} of this library with the same paths, the class that the tagger reads as outlines.
  */
 public final class HybridTaggingPreparation {
 
@@ -110,11 +115,18 @@ public final class HybridTaggingPreparation {
     private static final String HORIZONTAL_SCALING_OPERATOR = "Tz";
     private static final String TEXT_RISE_OPERATOR = "Ts";
 
+    /**
+     * The class of the chunk that core made for text drawn as outlines, in every hybrid run up to 2.5.25 at least.
+     * Named, not imported, so that this library builds on a core without the class.
+     */
+    private static final String CORE_DRAWN_TEXT_CHUNK = "org.opendataloader.pdf.entities.DrawnTextChunk";
+
     private HybridTaggingPreparation() {
     }
 
     /**
-     * Prepares the pages of a hybrid extraction for tagging: steps 1 and 2 above, page by page.
+     * Prepares the pages of a hybrid extraction for tagging, page by page: takes over the outlines that core gave,
+     * then steps 1 and 2 above.
      *
      * @param contents the contents of the extraction, one list per page; changed in place
      * @param metadata the element metadata of the extraction, whose text source step 1 updates; may be null
@@ -130,6 +142,7 @@ public final class HybridTaggingPreparation {
                 if (objects == null || objects.isEmpty()) {
                     continue;
                 }
+                adoptDrawnTextOfCore(objects);
                 List<TextChunk> nativeText = nativeTextChunks(objects);
                 giveOutlinesTheirPaths(objects, pageNumber, nativeText, metadata);
                 Set<TextChunk> overNativeText = chunksOverNativeText(objects, nativeText);
@@ -139,6 +152,66 @@ public final class HybridTaggingPreparation {
                         () -> drawnGlyphs.centres(page)));
                 }
                 synthesizeInvisibleTextForOcrFallback(objects, pageNumber, overNativeText);
+            }
+        }
+    }
+
+    /**
+     * Replaces each chunk of core's class for outlined text with a {@link DrawnTextChunk} that holds the same text and
+     * paths. A chunk in two lines becomes one chunk in both.
+     */
+    private static void adoptDrawnTextOfCore(List<IObject> objects) {
+        Map<TextChunk, DrawnTextChunk> adopted = new IdentityHashMap<>();
+        forEachTextLine(objects, line -> {
+            ListIterator<TextChunk> chunks = line.getTextChunks().listIterator();
+            while (chunks.hasNext()) {
+                TextChunk chunk = chunks.next();
+                if (CORE_DRAWN_TEXT_CHUNK.equals(chunk.getClass().getName())) {
+                    chunks.set(adopted.computeIfAbsent(chunk, HybridTaggingPreparation::drawnTextChunkOf));
+                }
+            }
+        });
+    }
+
+    private static DrawnTextChunk drawnTextChunkOf(TextChunk chunk) {
+        DrawnTextChunk drawn = new DrawnTextChunk(new BoundingBox(chunk.getBoundingBox()), chunk.getValue());
+        drawn.getStreamInfos().addAll(chunk.getStreamInfos());
+        return drawn;
+    }
+
+    /**
+     * Visits every text line of a page: those of text nodes, list items and entries of a table of contents, in any
+     * container of the page, header and footer included.
+     */
+    private static void forEachTextLine(List<IObject> objects, Consumer<TextLine> visitor) {
+        for (IObject obj : objects) {
+            if (obj instanceof SemanticTextNode) {
+                for (TextColumn column : ((SemanticTextNode) obj).getColumns()) {
+                    column.getLines().forEach(visitor);
+                }
+            } else if (obj instanceof TableBorder) {
+                TableBorder table = (TableBorder) obj;
+                for (int rowNumber = 0; rowNumber < table.getNumberOfRows(); rowNumber++) {
+                    TableBorderRow row = table.getRow(rowNumber);
+                    for (int colNumber = 0; colNumber < table.getNumberOfColumns(); colNumber++) {
+                        TableBorderCell cell = row.getCell(colNumber);
+                        if (cell.getRowNumber() == rowNumber && cell.getColNumber() == colNumber) {
+                            forEachTextLine(cell.getContents(), visitor);
+                        }
+                    }
+                }
+            } else if (obj instanceof PDFList) {
+                for (ListItem item : ((PDFList) obj).getListItems()) {
+                    item.getLines().forEach(visitor);
+                    forEachTextLine(item.getContents(), visitor);
+                }
+            } else if (obj instanceof SemanticTOC) {
+                forEachTextLine(((SemanticTOC) obj).getTOCItems(), visitor);
+            } else if (obj instanceof SemanticTOCI) {
+                ((SemanticTOCI) obj).getLines().forEach(visitor);
+                forEachTextLine(((SemanticTOCI) obj).getContents(), visitor);
+            } else if (obj instanceof SemanticHeaderOrFooter) {
+                forEachTextLine(((SemanticHeaderOrFooter) obj).getContents(), visitor);
             }
         }
     }

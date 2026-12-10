@@ -24,7 +24,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.containers.StaticLayoutContainers;
 import org.opendataloader.pdf.contentstream.ContentStreamTokens;
-import org.opendataloader.pdf.entities.DrawnTextChunk;
 import org.opendataloader.pdf.hybrid.ElementMetadata;
 import org.opendataloader.pdf.processors.DocumentProcessor;
 import org.verapdf.operator.Operator;
