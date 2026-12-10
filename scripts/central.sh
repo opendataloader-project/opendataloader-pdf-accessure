@@ -27,11 +27,9 @@ die() { echo "central.sh: $1" >&2; exit "${2:-1}"; }
 [ -n "${MAVEN_CENTRAL_PASSWORD:-}" ] || die 'MAVEN_CENTRAL_PASSWORD is unset or empty'
 
 # base64 takes any bytes, and its output is [A-Za-z0-9+/=] only, so it is safe inside the
-# quoted header of the curl config.
+# quoted header of the curl config. The token is never printed. Do not print an
+# `::add-mask::` for it either: stdout is the answer of `published`, which callers read.
 token="$(printf '%s:%s' "$MAVEN_CENTRAL_USERNAME" "$MAVEN_CENTRAL_PASSWORD" | base64 | tr -d '\n')"
-if [ -n "${GITHUB_ACTIONS:-}" ]; then
-  echo "::add-mask::$token"
-fi
 
 # call METHOD URL BODY_FILE: prints the HTTP status, 000 when Central was not reached.
 call() {
