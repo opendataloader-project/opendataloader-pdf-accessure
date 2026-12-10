@@ -62,7 +62,11 @@ public final class AutoTagger {
     public static TaggingResult tag(String inputPdf, Config config, Float pdfVersion) throws IOException {
         ExtractionResult extraction = DocumentProcessor.extractContents(inputPdf, config);
         try {
-            return tag(extraction, pdfVersion);
+            if (config.isHybridEnabled()) {
+                HybridTaggingPreparation.prepare(extraction.getContents(), extraction.getElementMetadata(), inputPdf,
+                    config.getPassword());
+            }
+            return tagPrepared(extraction, pdfVersion);
         } catch (Throwable failure) {
             // The caller gets no TaggingResult to close.
             extraction.close();
@@ -84,6 +88,17 @@ public final class AutoTagger {
      * @throws IOException if unable to tag the document
      */
     public static TaggingResult tag(ExtractionResult extraction, Float pdfVersion) throws IOException {
+        if (extraction.getHybridTimings() != null
+                || (extraction.getElementMetadata() != null && !extraction.getElementMetadata().isEmpty())) {
+            // A hybrid extraction. Without the input file, the text that the pages draw is not read again: OCR text
+            // gets a copy only where no extracted text lies.
+            HybridTaggingPreparation.prepare(extraction.getContents(), extraction.getElementMetadata(), null, null);
+        }
+        return tagPrepared(extraction, pdfVersion);
+    }
+
+    /** Tags an extraction that {@link HybridTaggingPreparation} has prepared, if it is a hybrid one. */
+    private static TaggingResult tagPrepared(ExtractionResult extraction, Float pdfVersion) throws IOException {
         long t0 = System.nanoTime();
         PDDocument document = StaticResources.getDocument();
         AutoTaggingProcessor.tagDocument(document, extraction.getContents(), pdfVersion);
