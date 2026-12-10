@@ -97,6 +97,14 @@ public final class AutoTagger {
         return tagPrepared(extraction, pdfVersion);
     }
 
+    /**
+     * Tags the contents of an extraction as they are, with no {@link HybridTaggingPreparation}: for a caller that
+     * builds the contents itself. Close the result before the extraction.
+     */
+    public static TaggingResult tagAsIs(ExtractionResult extraction, Float pdfVersion) throws IOException {
+        return tagPrepared(extraction, pdfVersion);
+    }
+
     /** Tags an extraction that {@link HybridTaggingPreparation} has prepared, if it is a hybrid one. */
     private static TaggingResult tagPrepared(ExtractionResult extraction, Float pdfVersion) throws IOException {
         long t0 = System.nanoTime();
