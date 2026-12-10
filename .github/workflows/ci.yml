@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'pom.xml'
+      - 'scripts/**'
       - '.github/workflows/**'
   workflow_dispatch:
 
@@ -30,11 +31,14 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
+      # The scripts of the release; the runner image has shellcheck.
+      - name: Check the scripts
+        run: shellcheck scripts/*.sh
+
       - name: Build and test
         run: mvn -B clean verify
 
-      # Short retention: Actions artifacts share the storage of the GitHub Packages
-      # that this repository publishes.
+      # Short retention: the reports matter only while a failure is looked at.
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7

@@ -1,15 +1,20 @@
 name: Snapshot
 
-# Publishes the -SNAPSHOT version of pom.xml on every push to main, so that a consumer can
-# build against unreleased work.
+# Publishes the -SNAPSHOT version of pom.xml on every push to main to the Central Portal
+# snapshot repository, https://central.sonatype.com/repository/maven-snapshots/, so that a
+# consumer can build against unreleased work. Central removes a snapshot after 90 days.
 on:
   push:
     branches: [main]
     paths:
       - 'src/**'
       - 'pom.xml'
+      # In the jar, under META-INF.
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'THIRD_PARTY/**'
+      - 'scripts/pin-maven.sh'
       - '.github/workflows/snapshot.yml'
-      - '.github/maven-settings.xml'
   workflow_dispatch:
 
 concurrency:
@@ -19,20 +24,33 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: read
-      packages: write   # the Maven registry; the only write this workflow needs
+      contents: read   # publishing goes to Maven Central, not to this repository
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The `central` server reads MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD from
+      # the environment of the publishing step.
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+
+      # The runner's Maven 3.10 cannot publish to Central with the current plugin; see the
+      # script.
+      - name: Set up Maven 3.9.16
+        run: scripts/pin-maven.sh
+
+      - name: Check the Maven version
+        run: mvn -v | grep '^Apache Maven 3\.9\.16 '
 
       # Deploying a release coordinate from main would put content behind a version
       # nobody tagged.
@@ -46,12 +64,15 @@ jobs:
       - name: Verify
         run: mvn -B clean verify
 
-      - name: Publish to GitHub Packages
+      # -P release carries central-publishing, which sends a -SNAPSHOT to the snapshot
+      # repository. That repository does not require signatures, so gpg is skipped.
+      - name: Publish to the Central Portal snapshot repository
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn -B deploy -DskipTests --settings .github/maven-settings.xml
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: mvn -B deploy -P release -DskipTests -Dgpg.skip=true
 
       - name: Summary
         run: |
           v=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
-          echo "Published \`org.opendataloader:opendataloader-pdf-accessure:$v\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published \`org.opendataloader:opendataloader-pdf-accessure:$v\` to the Central Portal snapshot repository" >> "$GITHUB_STEP_SUMMARY"

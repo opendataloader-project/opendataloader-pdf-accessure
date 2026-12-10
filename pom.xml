@@ -13,9 +13,38 @@
     <packaging>jar</packaging>
     <name>OpenDataLoader PDF Accessure</name>
     <description>Tagged PDF and formatted HTML output on top of opendataloader-pdf-core.</description>
+    <!-- url, licenses, developers and scm: Maven Central refuses a pom without them. -->
+    <url>https://github.com/opendataloader-project/opendataloader-pdf-accessure</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>opendataloader-project</name>
+            <email>open.dataloader@hancom.com</email>
+            <organization>opendataloader-project</organization>
+            <organizationUrl>https://github.com/opendataloader-project</organizationUrl>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/opendataloader-project/opendataloader-pdf-accessure.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/opendataloader-project/opendataloader-pdf-accessure.git</developerConnection>
+        <url>https://github.com/opendataloader-project/opendataloader-pdf-accessure/tree/main</url>
+    </scm>
 
     <properties>
         <revision>0.1.9-SNAPSHOT</revision>
+        <!-- How a deploy with -P release ends on Central: published. A check of a release
+             passes false and validated, so that Central validates the upload and publishes
+             nothing. -->
+        <central.autoPublish>true</central.autoPublish>
+        <central.waitUntil>published</central.waitUntil>
         <!-- Java 11, like core. -->
         <maven.compiler.release>11</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -89,13 +118,6 @@
             <snapshots><enabled>true</enabled><checksumPolicy>fail</checksumPolicy></snapshots>
         </repository>
     </repositories>
-
-    <distributionManagement>
-        <repository>
-            <id>github</id>
-            <url>https://maven.pkg.github.com/opendataloader-project/opendataloader-pdf-accessure</url>
-        </repository>
-    </distributionManagement>
 
     <build>
         <!-- THIRD_PARTY/ goes into both jars, as META-INF/THIRD_PARTY/: the licenses and
@@ -189,9 +211,8 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- GitHub Packages accepts a release whose pom names a snapshot, so this
-                 rule is what stops one from shipping. It fires on a release build
-                 (-Drevision=N.N.N) only. -->
+            <!-- Stops a release whose pom names a snapshot from shipping. It fires on a
+                 release build (-Drevision=N.N.N) only. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
@@ -213,7 +234,9 @@
             </plugin>
             <!-- The deployed pom has ${revision} resolved; a verbatim copy of this file
                  would carry the development default. `defaults` keeps <dependencies>
-                 and <repositories>, which a consumer needs to resolve core and veraPDF. -->
+                 and <repositories>, which a consumer needs to resolve core and veraPDF,
+                 and <licenses>, but drops the other elements that Maven Central
+                 requires: <pomElements> keeps them. -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
@@ -221,6 +244,13 @@
                 <configuration>
                     <flattenMode>defaults</flattenMode>
                     <updatePomFile>true</updatePomFile>
+                    <pomElements>
+                        <name>keep</name>
+                        <description>keep</description>
+                        <url>keep</url>
+                        <developers>keep</developers>
+                        <scm>keep</scm>
+                    </pomElements>
                 </configuration>
                 <executions>
                     <execution>
@@ -235,6 +265,71 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Maven Central requires a sources jar and a javadoc jar next to the thin
+                 jar. Every build makes them, so that a javadoc error fails CI, not a
+                 release. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>3.4.0</version>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals><goal>jar-no-fork</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.12.0</version>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals><goal>jar</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- `mvn deploy -P release` publishes to Maven Central: a release version to
+             Central, a -SNAPSHOT to the Central Portal snapshot repository. The
+             credentials are those of the `central` server of the Maven settings, which
+             setup-java writes in release.yml and snapshot.yml. -->
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.11.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>${central.autoPublish}</autoPublish>
+                            <waitUntil>${central.waitUntil}</waitUntil>
+                        </configuration>
+                    </plugin>
+                    <!-- Signs the pom and the jars with the key that setup-java imports; the
+                         passphrase is MAVEN_GPG_PASSPHRASE. A snapshot passes -Dgpg.skip=true:
+                         the snapshot repository does not require signatures. -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>3.2.8</version>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals><goal>sign</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
