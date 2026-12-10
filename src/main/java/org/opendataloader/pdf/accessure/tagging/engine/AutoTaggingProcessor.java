@@ -16,7 +16,6 @@
 package org.opendataloader.pdf.accessure.tagging.engine;
 
 import org.opendataloader.pdf.processors.ListProcessor;
-import org.opendataloader.pdf.processors.PDFStreamWriter;
 import org.opendataloader.pdf.contentstream.ContentStreamTokens;
 import org.verapdf.operator.Operator;
 import org.verapdf.parser.Operators;
