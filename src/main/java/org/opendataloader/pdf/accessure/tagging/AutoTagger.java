@@ -53,9 +53,25 @@ public final class AutoTagger {
      * Tags the document of an extraction, to write tagged PDF and other formats from one extraction.
      * A null {@code pdfVersion} tags for the version of the document. Close the result before the
      * extraction.
+     *
+     * <p>An extraction with hybrid timings or element metadata is taken for a hybrid extraction of
+     * core, and is prepared for tagging first: text drawn as outlines gets its paths, and OCR text
+     * that the page does not draw gets an invisible copy in the content stream.
      */
     public static TaggingResult tag(ExtractionResult extraction, Float pdfVersion) throws IOException {
         return new TaggingResult(org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tag(extraction,
+            pdfVersion));
+    }
+
+    /**
+     * As {@link #tag(ExtractionResult, Float)}, but tags the contents as they are, with no preparation
+     * for hybrid mode. For a caller that builds the contents of the pages itself, with a layout backend
+     * of its own, and gives text drawn as outlines its paths with
+     * {@link org.opendataloader.pdf.accessure.tagging.engine.DrawnTextChunk}: its extraction can carry
+     * hybrid timings, and the preparation would change its contents.
+     */
+    public static TaggingResult tagAsIs(ExtractionResult extraction, Float pdfVersion) throws IOException {
+        return new TaggingResult(org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tagAsIs(extraction,
             pdfVersion));
     }
 
