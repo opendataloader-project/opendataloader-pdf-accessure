@@ -17,12 +17,14 @@
 /**
  * The tagging engine: it builds the structure tree and the marked content of a tagged PDF.
  *
- * <p>The engine is a copy of the tagging engine of opendataloader-pdf-core 2.5.24
+ * <p>The engine started as a copy of the tagging engine of opendataloader-pdf-core 2.5.24
  * ({@code org.opendataloader.pdf.api.AutoTagger} and {@code TaggingResult},
  * {@code org.opendataloader.pdf.processors.AutoTaggingProcessor}, and
  * {@code org.opendataloader.pdf.autotagging.ChunksWriter}, {@code FormUses} and
- * {@code OperatorStreamKey}). The package and the imports differ, and {@code AutoTaggingProcessor}
- * also gives each of two annotations in one place its element.
+ * {@code OperatorStreamKey}), and {@link HybridTaggingPreparation} as a copy of the hybrid
+ * preparation of core 2.5.25. The package and the imports differ, and {@code AutoTaggingProcessor}
+ * also gives each of two annotations in one place its element. Core 2.6.0 and later have no
+ * tagged PDF output.
  *
  * <p>This package is not an API. Callers use {@link org.opendataloader.pdf.accessure.tagging}.
  */
