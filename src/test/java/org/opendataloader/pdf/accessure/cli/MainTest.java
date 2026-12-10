@@ -72,6 +72,28 @@ class MainTest {
     }
 
     @Test
+    void theOptionsOfCoreAreAppliedToAConfigOfTheCaller() throws Exception {
+        CommandLine both = new DefaultParser().parse(AccessureOptions.defineOptions(),
+            new String[] {"-f", "markdown,tagged-pdf", "--keep-line-breaks", "in.pdf"});
+        Config config = new Config();
+        config.setOutputFolder("chosen-by-the-caller");
+
+        AccessureOptions.applyCoreOptionsTo(config, both);
+
+        assertThat(config.isGenerateMarkdown()).isTrue();
+        assertThat(config.isGenerateJSON()).isFalse();
+        assertThat(config.isKeepLineBreaks()).isTrue();
+        assertThat(config.getOutputFolder()).isEqualTo("chosen-by-the-caller");
+        assertThat(AccessureOptions.createConfigFromCommandLine(both).isGenerateTaggedPdf()).isTrue();
+
+        CommandLine taggedAlone = new DefaultParser().parse(AccessureOptions.defineOptions(),
+            new String[] {"-f", "tagged-pdf", "in.pdf"});
+        Config alone = new Config();
+        AccessureOptions.applyCoreOptionsTo(alone, taggedAlone);
+        assertThat(alone.isGenerateJSON()).as("core writes none of its outputs").isFalse();
+    }
+
+    @Test
     void coreGetsTheCommandLineWithoutTaggedPdf() throws Exception {
         CommandLine commandLine = new DefaultParser().parse(AccessureOptions.defineOptions(),
             new String[] {"-f", "Tagged-PDF , markdown", "--quiet", "in.pdf", "out.pdf"});
