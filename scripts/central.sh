@@ -58,9 +58,13 @@ case "${1:-}" in
     code="$(call GET "$API/published?namespace=$NAMESPACE&name=$NAME&version=$version" "$body")"
     refused "$code"
     [ "$code" = 200 ] || die "Central did not answer (HTTP $code)"
-    jq -r 'if (.published | type) == "boolean" then .published
-           else error("no boolean `published` in the answer") end' "$body" \
-      || die 'Central answered something other than {"published": true|false}'
+    # jq prints nothing for an empty body, so the answer is checked as well as parsed.
+    answer="$(jq -r 'if (.published | type) == "boolean" then .published
+                     else error("no boolean `published` in the answer") end' "$body" 2>/dev/null || true)"
+    case "$answer" in
+      true|false) echo "$answer" ;;
+      *) die 'Central answered something other than {"published": true|false}' ;;
+    esac
     ;;
   drop)
     id="${2:-}"
