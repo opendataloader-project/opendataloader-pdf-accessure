@@ -91,17 +91,40 @@ public final class AccessureOptions {
      * @throws IllegalArgumentException if an option has a value that core or this library refuses
      */
     public static Config createCoreConfigFromCommandLine(CommandLine commandLine) throws ParseException {
-        Set<String> formats = formats(commandLine);
-        if (formats.contains(TAGGED_PDF_FORMAT) && commandLine.hasOption(TO_STDOUT_LONG_OPTION)) {
+        CommandLine coreCommandLine = checkedCoreCommandLine(commandLine);
+        Config config = CLIOptions.createConfigFromCommandLine(coreCommandLine);
+        writeNoJsonForTaggedPdfAlone(config, commandLine, coreCommandLine);
+        return config;
+    }
+
+    /**
+     * As {@link CLIOptions#applyAllTo}, for a caller that sets up the config of core itself: applies the options
+     * of core on the command line to {@code config}, as {@link #createCoreConfigFromCommandLine} does. Core gets
+     * the command line without {@code tagged-pdf}; when {@code --format} names only {@code tagged-pdf}, core
+     * writes none of its outputs. Read the {@code tagged-pdf} value with {@link #createConfigFromCommandLine}.
+     *
+     * @throws ParseException           if the command line for core cannot be made
+     * @throws IllegalArgumentException if an option has a value that core or this library refuses
+     */
+    public static void applyCoreOptionsTo(Config config, CommandLine commandLine) throws ParseException {
+        CommandLine coreCommandLine = checkedCoreCommandLine(commandLine);
+        CLIOptions.applyAllTo(config, coreCommandLine);
+        writeNoJsonForTaggedPdfAlone(config, commandLine, coreCommandLine);
+    }
+
+    private static CommandLine checkedCoreCommandLine(CommandLine commandLine) throws ParseException {
+        if (formats(commandLine).contains(TAGGED_PDF_FORMAT) && commandLine.hasOption(TO_STDOUT_LONG_OPTION)) {
             throw new IllegalArgumentException(STDOUT_DESC);
         }
-        CommandLine coreCommandLine = coreCommandLine(commandLine);
-        Config config = CLIOptions.createConfigFromCommandLine(coreCommandLine);
+        return coreCommandLine(commandLine);
+    }
+
+    private static void writeNoJsonForTaggedPdfAlone(Config config, CommandLine commandLine,
+                                                     CommandLine coreCommandLine) {
         if (commandLine.hasOption(CLIOptions.FORMAT_LONG_OPTION)
                 && !coreCommandLine.hasOption(CLIOptions.FORMAT_LONG_OPTION)) {
             config.setGenerateJSON(false);
         }
-        return config;
     }
 
     /**
