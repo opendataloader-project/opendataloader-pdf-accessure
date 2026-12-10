@@ -338,7 +338,8 @@ public class AutoTaggingProcessor {
         cosDocument.addChangedObject(catalog.getObject());
     }
 
-    private static COSObject createContentsIndirect(COSDocument cosDocument, List<Object> tokens) throws IOException {
+    // Package-private: HybridTaggingPreparation builds the new content stream of a page with it.
+    static COSObject createContentsIndirect(COSDocument cosDocument, List<Object> tokens) throws IOException {
         COSObject streamObj = COSIndirect.construct(COSStream.construct(), cosDocument);
         setUpContents(streamObj, tokens);
         cosDocument.addObject(streamObj);

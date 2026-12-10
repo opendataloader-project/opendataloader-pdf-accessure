@@ -17,6 +17,7 @@ package org.opendataloader.pdf.accessure.api;
 
 import org.opendataloader.pdf.accessure.html.FormattedHtmlGenerator;
 import org.opendataloader.pdf.accessure.tagging.engine.AutoTaggingProcessor;
+import org.opendataloader.pdf.accessure.tagging.engine.HybridTaggingPreparation;
 import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.api.OutputWriter;
 import org.opendataloader.pdf.processors.ExtractionResult;
@@ -63,6 +64,12 @@ public final class AccessureOutputWriter {
         config.setGenerateHtml(html || formattedHtml);
         config.setGenerateTaggedPDF(false);
         try {
+            if (taggedPdf && config.isHybridEnabled()) {
+                // Before the outputs of core, so that their text sources say "outlines" where step 1 finds
+                // outlines, as when core prepared the extraction itself.
+                HybridTaggingPreparation.prepare(extraction.getContents(), extraction.getElementMetadata(),
+                    inputPdfName, config.getPassword());
+            }
             OutputWriter.writeOutputs(inputPdfName, extraction, config);
             if (taggedPdf) {
                 AutoTaggingProcessor.createTaggedPDF(new File(inputPdfName), config.getOutputFolder(),
