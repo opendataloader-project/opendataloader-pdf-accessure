@@ -1,0 +1,53 @@
+name: Preflight
+
+# Checks, in about a minute and before any build, that a release can publish to Maven
+# Central: the Central token authenticates, the signing key signs, its public key is on a
+# key server, and the version is one a release may take. See scripts/preflight.sh.
+#
+# release.yml calls it first and stops when it fails. Run it on its own (Run workflow)
+# after changing a secret, or before tagging a version.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'The version to check; empty checks the credentials only'
+        type: string
+        required: false
+        default: ''
+    # Passed one by one, not with `secrets: inherit`: this workflow gets the four
+    # secrets it checks and no other.
+    secrets:
+      MAVEN_CENTRAL_USERNAME:
+        required: true
+      MAVEN_CENTRAL_PASSWORD:
+        required: true
+      MAVEN_GPG_KEY:
+        required: true
+      MAVEN_GPG_PASSPHRASE:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional: a version to check (no leading v); empty checks the credentials only'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check that a release can publish
+        env:
+          VERSION: ${{ inputs.version }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: scripts/preflight.sh

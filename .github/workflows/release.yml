@@ -1,10 +1,13 @@
 name: Release
 
-# On a `vN.N.N` tag: publishes the thin jar to the GitHub Packages Maven registry, for use as a
-# library, and makes a GitHub release with generated notes and the shaded jar, the CLI. Then main
-# moves to the next -SNAPSHOT.
+# On a `vN.N.N` tag: preflight.yml checks that the release can publish; then the library
+# goes to Maven Central, a GitHub release gets generated notes and the shaded jar (the
+# CLI), and main moves to the next -SNAPSHOT.
 #
-# A dispatch builds and tests a version and publishes nothing.
+# A dispatch builds and tests a version and publishes nothing. With validate-on-central
+# it also uploads the bundle to Central, waits until Central has validated it (the pom,
+# the signatures, the sources and javadoc jars) and drops it: a release up to, and not
+# including, the publish.
 on:
   push:
     tags:
@@ -12,80 +15,167 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build (no leading v). Publishes nothing: a build check only.'
+        description: 'Version to build (no leading v). Publishes nothing.'
         required: true
+      validate-on-central:
+        description: 'Also upload to Maven Central, wait for its validation, and drop the upload'
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false   # never interrupt a publish
 
 jobs:
+  preflight:
+    uses: ./.github/workflows/preflight.yml
+    permissions:
+      contents: read
+    with:
+      version: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+    secrets:
+      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+      MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
   release:
+    needs: preflight
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write   # the GitHub release and the version bump on main
-      packages: write   # the Maven registry
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # The input arrives through env, never as an expression inside the script: an
+      # The inputs arrive through env, never as expressions inside the script: an
       # expression is substituted into the script before the shell parses it.
       - name: Resolve version
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_VALIDATE: ${{ inputs.validate-on-central }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
-            PUBLISH=true
+            MODE=publish
           else
             VERSION="$INPUT_VERSION"
-            PUBLISH=false
+            if [[ "$INPUT_VALIDATE" == true ]]; then MODE=validate; else MODE=build; fi
           fi
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
             || { echo "::error::version '$VERSION' is not N.N.N[-suffix]" >&2; exit 1; }
-          # The enforcer rule in pom.xml refuses a release against a -SNAPSHOT core too, but
-          # only inside the build. Say it here, before anything runs.
-          if [ "$PUBLISH" = true ] \
-             && grep -q '<opendataloader\.version>[^<]*-SNAPSHOT<' pom.xml; then
-            core="$(sed -n 's/.*<opendataloader\.version>\(.*\)<.*/\1/p' pom.xml)"
-            echo "::error::pin opendataloader.version to a released core before tagging (currently $core)" >&2
-            exit 1
-          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
+      # The settings name the environment variables, not the secrets: the `central`
+      # server reads MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD, and maven-gpg-plugin
+      # reads MAVEN_GPG_PASSPHRASE, in the steps that set them.
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.MAVEN_GPG_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+
+      # The runner's Maven 3.10 cannot publish to Central with the current plugin; see the
+      # script.
+      - name: Set up Maven 3.9.16
+        run: scripts/pin-maven.sh
+
+      - name: Check the Maven version
+        run: mvn -v | grep '^Apache Maven 3\.9\.16 '
 
       - name: Verify
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: mvn -B clean verify -Drevision="$VERSION"
 
-      # `deploy` publishes the thin jar and its flattened pom; the shaded jar is not an
-      # attached artifact (shadedArtifactAttached=false), so it does not go to the registry.
-      - name: Publish to GitHub Packages
-        if: steps.version.outputs.publish == 'true'
+      # Central refuses a version that it has, so a rerun after a later step failed
+      # skips the deploy instead of failing on it.
+      - name: Check Maven Central for the version
+        id: central
+        if: steps.version.outputs.mode == 'publish'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn -B deploy -DskipTests -Drevision="$VERSION" --settings .github/maven-settings.xml
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          published="$(scripts/central.sh published "$VERSION")"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          if [[ "$published" == true ]]; then
+            echo "::notice::Maven Central has $VERSION already; the deploy is skipped"
+          fi
+
+      # `deploy -P release` signs the pom, the thin jar, and the sources and javadoc jars,
+      # and publishes them; the shaded jar is not an attached artifact
+      # (shadedArtifactAttached=false), so it goes to the GitHub release only. The step
+      # waits until Central has published, which can take a few minutes.
+      - name: Publish to Maven Central
+        if: steps.version.outputs.mode == 'publish' && steps.central.outputs.published == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: mvn -B deploy -P release -DskipTests -Drevision="$VERSION"
+
+      - name: Validate on Maven Central
+        if: steps.version.outputs.mode == 'validate'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mvn -B deploy -P release -DskipTests -Drevision="$VERSION" \
+              -Dcentral.autoPublish=false -Dcentral.waitUntil=validated \
+            2>&1 | tee "$RUNNER_TEMP/deploy.log"
+
+      # Whether the validation passed or failed: Central keeps a validated or failed
+      # upload until it is dropped.
+      - name: Drop the validated upload
+        if: always() && steps.version.outputs.mode == 'validate'
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/deploy.log"
+          id=''
+          if [[ -f "$log" ]]; then
+            id="$(grep -oE 'deploymentId: [0-9A-Fa-f-]{36}' "$log" | head -n1 | cut -d' ' -f2 || true)"
+          fi
+          if [[ -z "$id" ]]; then
+            echo "Nothing was uploaded, so there is nothing to drop."
+            exit 0
+          fi
+          scripts/central.sh drop "$id" || {
+            echo "::error::drop deployment $id at https://central.sonatype.com/publishing/deployments" >&2
+            exit 1
+          }
 
       - name: Create the GitHub release
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.mode == 'publish'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "The GitHub release v${VERSION} exists already"
+            exit 0
+          fi
           jar="target/opendataloader-pdf-accessure-${VERSION}-shaded.jar"
           [[ -f "$jar" ]] || { echo "::error::$jar was not built" >&2; exit 1; }
           prerelease=()
@@ -97,7 +187,7 @@ jobs:
       # release that does not exist. The commit is made on main as it is now, which may have
       # moved since the tag, and retried if a push races it.
       - name: Bump to the next development version
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.mode == 'publish'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -130,16 +220,26 @@ jobs:
           exit 1
 
       - name: Summary
+        if: always()
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          PUBLISHED: ${{ steps.version.outputs.publish }}
+          MODE: ${{ steps.version.outputs.mode }}
+          JOB_STATUS: ${{ job.status }}
         run: |
+          coordinate="org.opendataloader:opendataloader-pdf-accessure:$VERSION"
           {
             echo "### opendataloader-pdf-accessure $VERSION"
             echo
-            if [[ "$PUBLISHED" == "true" ]]; then
-              echo "Published \`org.opendataloader:opendataloader-pdf-accessure:$VERSION\` and the GitHub release v$VERSION"
-            else
-              echo "Build check only: nothing published."
-            fi
+            case "$MODE/$JOB_STATUS" in
+              publish/success)
+                echo "Published \`$coordinate\` to Maven Central"
+                echo "(https://central.sonatype.com/artifact/org.opendataloader/opendataloader-pdf-accessure/$VERSION)"
+                echo "and the GitHub release v$VERSION. Search on Central can take a while to show it." ;;
+              validate/success)
+                echo "Central validated the bundle of \`$coordinate\`, and the upload was dropped: nothing published." ;;
+              build/success)
+                echo "Build check only: nothing published." ;;
+              *)
+                echo "**$MODE failed**: see the steps above." ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"

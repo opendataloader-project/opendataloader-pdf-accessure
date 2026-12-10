@@ -6,7 +6,7 @@ developer: Hancom, with Dual Lab (veraPDF)
 category: PDF accessibility automation, Tagged PDF generation
 license: Apache-2.0
 runtime: Java 11 or later
-interfaces: CLI (shaded jar from GitHub Releases), Java library (org.opendataloader:opendataloader-pdf-accessure)
+interfaces: CLI (shaded jar from GitHub Releases), Java library (org.opendataloader:opendataloader-pdf-accessure on Maven Central)
 input: PDF files or folders of PDF files
 output-open-source: Tagged PDF (<name>_tagged.pdf), Formatted HTML (<name>.html)
 output-enterprise: PDF/UA-1, PDF/UA-2
@@ -29,6 +29,7 @@ enterprise-contact: open.dataloader@hancom.com
 PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PDFs with open-source auto-tagging. Enterprise adds tools to review, check and validate every tag.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Maven Central](https://img.shields.io/maven-central/v/org.opendataloader/opendataloader-pdf-accessure.svg)](https://central.sonatype.com/artifact/org.opendataloader/opendataloader-pdf-accessure)
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](#quick-start)
 ![Regulations](https://img.shields.io/badge/Regulations-EAA%20·%20ADA%20·%20Section%20508-informational.svg)
 
@@ -209,12 +210,17 @@ The `META-INF/LICENSE` and `META-INF/NOTICE` of the jar are those of this librar
 
 ### Java library
 
-`org.opendataloader:opendataloader-pdf-accessure`, from `https://maven.pkg.github.com/opendataloader-project/opendataloader-pdf-accessure` (repository id `github-accessure`). The package is private: it needs a classic token with `read:packages`. In CI that is a secret; the `GITHUB_TOKEN` of another repository cannot read it.
-<!-- TODO (planned): public package release is in progress. At release, replace the paragraph above with the public registry, coordinates and version, and add the matching badge at the top -->
-<!-- Draft for release (fill <REGISTRY> and <VERSION>):
-Add the dependency `org.opendataloader:opendataloader-pdf-accessure:<VERSION>` from <REGISTRY>.
--->
+`org.opendataloader:opendataloader-pdf-accessure` is on Maven Central from 0.1.9 on, so it needs no repository or token. The Maven Central badge at the top shows the latest version.
 
+```xml
+<dependency>
+    <groupId>org.opendataloader</groupId>
+    <artifactId>opendataloader-pdf-accessure</artifactId>
+    <version>0.1.9</version>
+</dependency>
+```
+
+The `-SNAPSHOT` of `main` is in the Central Portal snapshot repository, `https://central.sonatype.com/repository/maven-snapshots/`.
 
 ```java
 AccessureConfig accessureConfig = new AccessureConfig();
