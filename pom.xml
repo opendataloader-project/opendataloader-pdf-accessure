@@ -245,6 +245,7 @@
                     <flattenMode>defaults</flattenMode>
                     <updatePomFile>true</updatePomFile>
                     <pomElements>
+                        <name>keep</name>
                         <description>keep</description>
                         <url>keep</url>
                         <developers>keep</developers>
