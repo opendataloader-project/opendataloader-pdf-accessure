@@ -37,9 +37,6 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,13 +77,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code java/}: {@code mvn -pl opendataloader-pdf-core -am test -Dtest=Review722_HybridNodeTextTest}.
  * The tagged-PDF checks read which marked content the structure tree references.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Review722_HybridNodeTextTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
     static final float PAGE_H = PDRectangle.LETTER.getHeight();
     static final float FONT_SIZE = 10;
@@ -399,11 +390,10 @@ class Review722_HybridNodeTextTest {
         config.setOutputFolder(dir.toString());
         config.setGenerateJSON(true);
         config.setGenerateMarkdown(true);
-        config.setGenerateTaggedPDF(tagged);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode("full");
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, tagged);
         return dir.resolve(pdf.getFileName().toString().replace(".pdf", ".md"));
     }
 

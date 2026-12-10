@@ -25,9 +25,6 @@ import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,13 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * second node's text (the first node took it), so no copy is added. Outside it, nothing on the
  * page is under the second node, so its words are OCR text and keep their invisible copy.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Issue669OcrCopyNeedsNoNativeTextTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     private static final String LAST_WORD = "totals";
@@ -110,12 +101,11 @@ class Issue669OcrCopyNeedsNoNativeTextTest {
             .build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
 
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         String text;
         try (PDDocument tagged = Loader.loadPDF(tempDir.resolve("line_tagged.pdf").toFile())) {

@@ -27,9 +27,6 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,13 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Review of opendataloader-pdf#669: in hybrid mode, text that the backend recovered from an image (no Java text,
  * no paths under it) is in the tagged PDF as extractable text, and native text stays.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Review669_HybridOcrTextInPdfOutputTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     /** OCR text with the three characters that a PDF literal string must escape. */
@@ -116,12 +107,11 @@ class Review669_HybridOcrTextInPdfOutputTest {
             .build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
 
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         try (PDDocument tagged = Loader.loadPDF(tempDir.resolve(name + "_tagged.pdf").toFile())) {
             return new PDFTextStripper().getText(tagged);

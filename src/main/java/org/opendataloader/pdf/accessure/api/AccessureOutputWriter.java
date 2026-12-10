@@ -46,7 +46,7 @@ public final class AccessureOutputWriter {
      *
      * <ul>
      *   <li>Tagged PDF: the tagging engine of this library writes it, after the outputs of core.
-     *   Core writes no tagged PDF here. Tagged PDF is not written to stdout.</li>
+     *   Tagged PDF is not written to stdout.</li>
      *   <li>Formatted HTML: core writes its outputs with HTML on, so that the images and links
      *   of the HTML are prepared as for its own HTML. Then formatted HTML replaces
      *   {@code <name>.html}. Formatted HTML is not written to stdout.</li>
@@ -59,14 +59,12 @@ public final class AccessureOutputWriter {
                                     AccessureConfig accessureConfig) throws IOException {
         boolean formattedHtml = accessureConfig.isGenerateFormattedHtml() && !config.isOutputStdout();
         boolean html = config.isGenerateHtml();
-        boolean coreTaggedPdf = config.isGenerateTaggedPDF();
-        boolean taggedPdf = (coreTaggedPdf || accessureConfig.isGenerateTaggedPdf()) && !config.isOutputStdout();
+        boolean taggedPdf = accessureConfig.isGenerateTaggedPdf() && !config.isOutputStdout();
         config.setGenerateHtml(html || formattedHtml);
-        config.setGenerateTaggedPDF(false);
         try {
             if (taggedPdf && config.isHybridEnabled()) {
                 // Before the outputs of core, so that their text sources say "outlines" where step 1 finds
-                // outlines, as when core prepared the extraction itself.
+                // outlines.
                 HybridTaggingPreparation.prepare(extraction.getContents(), extraction.getElementMetadata(),
                     inputPdfName, config.getPassword());
             }
@@ -80,7 +78,6 @@ public final class AccessureOutputWriter {
             }
         } finally {
             config.setGenerateHtml(html);
-            config.setGenerateTaggedPDF(coreTaggedPdf);
         }
     }
 

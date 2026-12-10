@@ -31,9 +31,6 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 import org.apache.pdfbox.util.Matrix;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,13 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * matrix of that {@code cm} is in force at the insertion point, and the text must still end up at
  * the position the backend gave. The position is read from the extracted text.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Issue669HybridOcrTextPositionTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     private static final String FIRST = "First native line";
@@ -229,12 +220,11 @@ class Issue669HybridOcrTextPositionTest {
             .build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
 
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         Path taggedPdf = tempDir.resolve(name + "_tagged.pdf");
         TextPosition ocr = ocrTextPosition(taggedPdf);

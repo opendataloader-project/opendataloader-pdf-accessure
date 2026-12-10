@@ -28,9 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.api.OpenDataLoaderPDF;
 import org.opendataloader.pdf.hybrid.HybridClientFactory;
@@ -47,17 +44,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A page draws two letters as filled paths, and the backend reads them off the page image. The paths are the
  * element's content and what the backend read is its /ActualText, so a reader hears the letters and a viewer
- * highlights where they are. opendataloader-pdf-core 2.5.25 gives the paths to the text itself, as a chunk of its
- * own class; a core without that step leaves it to this library. No backend and no network: a local mock server
- * answers.
+ * highlights where they are. This library finds the paths before it tags. No backend and no network: a local mock
+ * server answers.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class OutlinedTextTaggingTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
     @TempDir
     Path tempDir;
@@ -88,12 +78,11 @@ class OutlinedTextTaggingTest {
             .addHeader("Content-Type", "application/json").build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
 
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         try (PDDocument tagged = Loader.loadPDF(tempDir.resolve("outlines_tagged.pdf").toFile())) {
             List<PDStructureElement> read = new ArrayList<>();

@@ -34,9 +34,6 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFMarkedContentExtractor;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,13 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * array, and --sanitize. The OCR text of the image is extractable. No backend and no network: a
  * local mock server answers with the backend's nodes.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Review669_ContentStreamCasesTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     private static final String OCR = "Recovered from the image";
@@ -222,13 +213,12 @@ class Review669_ContentStreamCasesTest {
             .build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setGenerateJSON(true);
         config.getFilterConfig().setFilterSensitiveData(sanitize);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
         String name = pdf.getFileName().toString().replace(".pdf", "");
         Path tagged = tempDir.resolve(name + "_tagged.pdf");
         assertTrue(Files.exists(tagged), "no tagged PDF was written");
