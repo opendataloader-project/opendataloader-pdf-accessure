@@ -50,7 +50,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- 2.5.18 is the first core with the HtmlGenerator hooks that FormattedHtmlGenerator
              overrides. -->
-        <opendataloader.version>2.5.24</opendataloader.version>
+        <opendataloader.version>2.5.25</opendataloader.version>
         <!-- veraPDF and PDFBox come with core, at the versions core pins; they are
              not declared here, so the two cannot drift apart. -->
         <!-- The versions core uses, so that one version of each is on the classpath. -->
