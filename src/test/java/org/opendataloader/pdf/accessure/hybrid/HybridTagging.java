@@ -27,10 +27,9 @@ import java.io.IOException;
  * Runs a conversion of the hybrid tests as the CLI of this library does: core extracts, and
  * {@link AccessureOutputWriter} writes the outputs of core and the tagged PDF of this library.
  *
- * <p>The tests came from opendataloader-pdf-core 2.5.25, where core wrote the tagged PDF and, in hybrid mode,
+ * <p>The tests came from opendataloader-pdf-core 2.5.25, which wrote the tagged PDF itself and, in hybrid mode,
  * prepared the extraction for it: text drawn as outlines got the paths that draw it, and OCR text got invisible
- * copies in the content stream, but only when its tagged PDF setting was on. Each test runs twice: with that
- * setting on during the extraction, so that core prepares as before, and off, so that this library prepares.
+ * copies in the content stream. Core 2.6.0 has no tagged PDF, and this library prepares the extraction.
  */
 final class HybridTagging {
 
@@ -38,26 +37,21 @@ final class HybridTagging {
     }
 
     /**
-     * As {@code DocumentProcessor.processFile} of core: the tagged PDF of this library when the config asks for
-     * a tagged PDF, else core alone.
+     * As {@code DocumentProcessor.processFile} of core, with the tagged PDF of this library when asked for.
      *
-     * @param pdf          the input PDF
-     * @param config       the config of the test; its tagged PDF setting says whether a tagged PDF is wanted
-     * @param corePrepares whether core's tagged PDF setting is on during the extraction
+     * @param pdf       the input PDF
+     * @param config    the config of the test, for the outputs of core
+     * @param taggedPdf whether this library also writes the tagged PDF
      */
-    static void processFile(String pdf, Config config, boolean corePrepares) throws IOException {
-        boolean tagged = config.isGenerateTaggedPDF();
-        if (!tagged) {
+    static void processFile(String pdf, Config config, boolean taggedPdf) throws IOException {
+        if (!taggedPdf) {
             DocumentProcessor.processFile(pdf, config);
             return;
         }
         AccessureConfig accessureConfig = new AccessureConfig();
         accessureConfig.setGenerateTaggedPdf(true);
-        config.setGenerateTaggedPDF(corePrepares);
         try (ExtractionResult extraction = DocumentProcessor.extractContents(pdf, config)) {
             AccessureOutputWriter.writeOutputs(pdf, extraction, config, accessureConfig);
-        } finally {
-            config.setGenerateTaggedPDF(tagged);
         }
     }
 }

@@ -18,6 +18,8 @@ package org.opendataloader.pdf.accessure.api;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.opendataloader.pdf.accessure.TestPdfs;
+import org.opendataloader.pdf.accessure.tagging.AutoTagger;
+import org.opendataloader.pdf.accessure.tagging.TaggingResult;
 import org.opendataloader.pdf.api.Config;
 import org.opendataloader.pdf.api.OutputWriter;
 import org.opendataloader.pdf.processors.DocumentProcessor;
@@ -56,15 +58,18 @@ class AccessureOutputWriterTest {
     }
 
     @Test
-    void taggedPdfIsTheTaggedPdfOfCore() throws IOException {
-        Path core = writeWithCore(TestPdfs.PAPER, config -> config.setGenerateTaggedPDF(true));
+    void taggedPdfIsTheTaggedPdfOfTheTagger() throws IOException {
+        Path byTagger = tempDir.resolve("tagger.pdf");
+        try (TaggingResult result = AutoTagger.tag(TestPdfs.PAPER, TestPdfs.noOutputs(tempDir), null)) {
+            result.saveTo(byTagger.toString());
+        }
         AccessureConfig tagged = new AccessureConfig();
         tagged.setGenerateTaggedPdf(true);
         Path accessure = write(TestPdfs.PAPER, config -> { }, tagged);
 
         String name = TestPdfs.baseName(TestPdfs.PAPER) + "_tagged.pdf";
         assertThat(files(accessure)).containsExactly(Path.of(name));
-        assertThat(Files.readAllBytes(accessure.resolve(name))).isEqualTo(Files.readAllBytes(core.resolve(name)));
+        assertThat(Files.readAllBytes(accessure.resolve(name))).isEqualTo(Files.readAllBytes(byTagger));
     }
 
     @Test
@@ -113,7 +118,6 @@ class AccessureOutputWriterTest {
         }
 
         assertThat(config.isGenerateHtml()).isFalse();
-        assertThat(config.isGenerateTaggedPDF()).isFalse();
         assertThat(files(tempDir)).contains(Path.of("lorem.html"), Path.of("lorem_tagged.pdf"));
     }
 

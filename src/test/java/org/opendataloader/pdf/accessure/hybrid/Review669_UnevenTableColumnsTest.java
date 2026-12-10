@@ -28,9 +28,6 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.text.PDFMarkedContentExtractor;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,13 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * sequence with an MCID) and once in the text that a plain extractor reads. No backend and no
  * network: a local mock server answers.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Review669_UnevenTableColumnsTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     private static final float PAGE_HEIGHT = 792;
@@ -109,11 +100,10 @@ class Review669_UnevenTableColumnsTest {
             .addHeader("Content-Type", "application/json").build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         Path tagged = tempDir.resolve("uneven_tagged.pdf");
         String tree = String.join(" | ", taggedSequences(tagged));

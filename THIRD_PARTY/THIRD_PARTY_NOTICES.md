@@ -159,7 +159,7 @@ Copyright 2018-2020 Raffaello Giulietti
 
 ---
 
-##### OpenDataLoader PDF Core (`org.opendataloader:opendataloader-pdf-core:2.5.25`)
+##### OpenDataLoader PDF Core (`org.opendataloader:opendataloader-pdf-core:2.6.0`)
 Copyright 2025-2026 Hancom, Inc.
 
 ---

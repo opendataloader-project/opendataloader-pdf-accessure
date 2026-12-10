@@ -65,9 +65,9 @@ class AutoTaggerTest {
     Path tempDir;
 
     @Test
-    void anExtractionIsTaggedAsCoreTagsIt() throws Exception {
-        Path accessure = tempDir.resolve("accessure.pdf");
-        Path core = tempDir.resolve("core.pdf");
+    void anExtractionIsTaggedAsTheFileOfIt() throws Exception {
+        Path fromExtraction = tempDir.resolve("extraction.pdf");
+        Path fromFile = tempDir.resolve("file.pdf");
         Config config = new Config();
 
         try (ExtractionResult extraction = DocumentProcessor.extractContents(TestPdfs.PAPER, config);
@@ -78,14 +78,13 @@ class AutoTaggerTest {
             assertThat(result.getTaggingNs()).isPositive();
             assertThat(result.getHybridTimings()).isNull();
             assertThat(result.getElementMetadata()).isEmpty();
-            result.saveTo(accessure.toString());
+            result.saveTo(fromExtraction.toString());
         }
-        try (ExtractionResult extraction = DocumentProcessor.extractContents(TestPdfs.PAPER, config);
-             org.opendataloader.pdf.api.TaggingResult result = org.opendataloader.pdf.api.AutoTagger.tag(extraction, null)) {
-            result.saveTo(core.toString());
+        try (TaggingResult result = AutoTagger.tag(TestPdfs.PAPER, config, null)) {
+            result.saveTo(fromFile.toString());
         }
 
-        assertThat(Files.readAllBytes(accessure)).isEqualTo(Files.readAllBytes(core));
+        assertThat(Files.readAllBytes(fromExtraction)).isEqualTo(Files.readAllBytes(fromFile));
     }
 
     @Test

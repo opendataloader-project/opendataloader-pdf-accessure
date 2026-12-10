@@ -67,7 +67,6 @@ class MainTest {
 
         assertThat(accessureConfig.isGenerateFormattedHtml()).isTrue();
         assertThat(accessureConfig.isGenerateTaggedPdf()).isTrue();
-        assertThat(config.isGenerateTaggedPDF()).isFalse();
         assertThat(config.isGenerateJSON()).isTrue();
         assertThat(config.isGenerateHtml()).isFalse();
     }

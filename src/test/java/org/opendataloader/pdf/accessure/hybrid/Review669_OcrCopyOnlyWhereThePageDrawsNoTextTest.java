@@ -30,8 +30,6 @@ import org.apache.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup
 import org.apache.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentProperties;
 import org.apache.pdfbox.text.PDFMarkedContentExtractor;
 import org.apache.pdfbox.text.TextPosition;
-import org.junit.jupiter.params.Parameter;
-import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
@@ -59,13 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * left-out line is not in the structure tree; it must stay out of it, and the two visible lines are
  * each read once. No backend and no network: a local mock server answers.
  */
-@ParameterizedClass(name = "core prepares the hybrid tagging: {0}")
-@ValueSource(booleans = {true, false})
 class Review669_OcrCopyOnlyWhereThePageDrawsNoTextTest {
-
-    /** Whether core's tagged PDF setting is on during the extraction, so that core prepares as before. */
-    @Parameter
-    boolean corePrepares;
 
 
     private static final String TOP = "Visible paragraph about the yearly report of the office.";
@@ -103,11 +95,10 @@ class Review669_OcrCopyOnlyWhereThePageDrawsNoTextTest {
             .addHeader("Content-Type", "application/json").build());
         Config config = new Config();
         config.setOutputFolder(tempDir.toString());
-        config.setGenerateTaggedPDF(true);
         config.setHybrid("docling-fast");
         config.getHybridConfig().setMode(HybridConfig.MODE_FULL);
         config.getHybridConfig().setUrl(server.url("").toString().replaceAll("/$", ""));
-        HybridTagging.processFile(pdf.toString(), config, corePrepares);
+        HybridTagging.processFile(pdf.toString(), config, true);
 
         List<String> sequences = taggedSequences(tempDir.resolve(kind + "_tagged.pdf"));
         String tree = String.join(" | ", sequences);

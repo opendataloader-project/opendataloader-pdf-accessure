@@ -26,7 +26,7 @@ Hancom Inc. distributes the veraPDF components under the Mozilla Public License 
 | Mozilla Rhino                      | 1.7.15.1           | MPL-2.0                                      | https://repo1.maven.org/maven2/org/mozilla/rhino/1.7.15.1/                                           |
 | OkHttp                             | 5.5.0              | Apache-2.0                                   | https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp-jvm/5.5.0/                                |
 | Okio                               | 3.18.1             | Apache-2.0                                   | https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/3.18.1/                                    |
-| OpenDataLoader PDF Core            | 2.5.25             | Apache-2.0                                   | https://repo1.maven.org/maven2/org/opendataloader/opendataloader-pdf-core/2.5.25/                    |
+| OpenDataLoader PDF Core            | 2.6.0              | Apache-2.0                                   | https://repo1.maven.org/maven2/org/opendataloader/opendataloader-pdf-core/2.6.0/                     |
 | Saxon-HE                           | 12.8               | MPL-2.0                                      | https://repo1.maven.org/maven2/net/sf/saxon/Saxon-HE/12.8/                                           |
 | StAX Utils                         | 20070216           | BSD-3-Clause                                 | https://repo1.maven.org/maven2/net/java/dev/stax-utils/stax-utils/20070216/                          |
 | XML Resolver                       | 5.3.3              | Apache-2.0                                   | https://repo1.maven.org/maven2/org/xmlresolver/xmlresolver/5.3.3/                                    |
