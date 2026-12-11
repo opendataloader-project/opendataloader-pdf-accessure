@@ -1292,17 +1292,23 @@ public class AutoTaggingProcessor {
         }
     }
 
-    /** The stream infos in runs that one operator draws, in their order. */
-    private static List<List<StreamInfo>> runsOfOneOperator(List<StreamInfo> streamInfos) {
+    /**
+     * The stream infos in runs that one operator draws, in their order. A space veraPDF inserts between the strings
+     * of one TJ has operator index -1 and is in no operator: it stays in the run it is in.
+     */
+    static List<List<StreamInfo>> runsOfOneOperator(List<StreamInfo> streamInfos) {
         List<List<StreamInfo>> runs = new ArrayList<>();
         StreamInfo last = null;
         for (StreamInfo streamInfo : streamInfos) {
-            if (last == null || last.getOperatorIndex() != streamInfo.getOperatorIndex()
-                    || !Objects.equals(last.getXObjectName(), streamInfo.getXObjectName())) {
+            boolean inNoOperator = streamInfo.getOperatorIndex() < 0;
+            if (runs.isEmpty() || !inNoOperator && last != null && (last.getOperatorIndex() != streamInfo.getOperatorIndex()
+                    || !Objects.equals(last.getXObjectName(), streamInfo.getXObjectName()))) {
                 runs.add(new ArrayList<>());
             }
             runs.get(runs.size() - 1).add(streamInfo);
-            last = streamInfo;
+            if (!inNoOperator) {
+                last = streamInfo;
+            }
         }
         return runs;
     }
