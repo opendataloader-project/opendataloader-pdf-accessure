@@ -47,7 +47,10 @@ import org.verapdf.wcag.algorithms.entities.content.TextLine;
 import org.verapdf.wcag.algorithms.entities.content.TextChunk;
 import org.verapdf.wcag.algorithms.entities.content.TextColumn;
 import org.verapdf.wcag.algorithms.entities.geometry.BoundingBox;
+import org.verapdf.wcag.algorithms.entities.enums.SemanticType;
+import org.verapdf.wcag.algorithms.entities.lists.ListInterval;
 import org.verapdf.wcag.algorithms.entities.lists.ListItem;
+import org.verapdf.wcag.algorithms.entities.lists.info.ListItemTextInfo;
 import org.verapdf.wcag.algorithms.entities.lists.PDFList;
 import org.verapdf.wcag.algorithms.entities.tables.tableBorders.TableBorder;
 import org.verapdf.wcag.algorithms.entities.tables.tableBorders.TableBorderCell;
@@ -55,6 +58,7 @@ import org.verapdf.wcag.algorithms.entities.tables.tableBorders.TableBorderRow;
 import org.verapdf.wcag.algorithms.semanticalgorithms.utils.StreamInfo;
 import org.opendataloader.pdf.utils.ContentSanitizer;
 import org.opendataloader.pdf.utils.FileUtils;
+import org.verapdf.wcag.algorithms.semanticalgorithms.utils.ListLabelsUtils;
 import org.verapdf.wcag.algorithms.semanticalgorithms.utils.TextChunkUtils;
 
 import java.io.*;
@@ -1272,7 +1276,35 @@ public class AutoTaggingProcessor {
         String altText = formula.getLatex();
         setStringEntry(altText, formulaObject, FORMULA_REPLACEMENT_TEXT, ASAtom.ALT, false);
         cosDocument.addChangedObject(formulaObject);
-        addMcidChildren(formula.getStreamInfos(), formula.getPageNumber(), formulaObject);
+        List<List<StreamInfo>> runs = runsOfOneOperator(formula.getStreamInfos());
+        if (runs.size() > 1) {
+            // Italic letters, smaller indices and other fonts are drawn by operators of their own, and the formula
+            // gets stream infos only: each operator's text goes in a Span, as text of one style. The Alt reads the
+            // formula; the Spans keep the checks of mixed style from flagging its letters.
+            for (List<StreamInfo> run : runs) {
+                COSObject span = addStructElement(formulaObject, cosDocument, TaggedPDFConstants.SPAN,
+                    formula.getPageNumber());
+                addMcidChildren(run, formula.getPageNumber(), span);
+                discardIfEmpty(formulaObject, span);
+            }
+        } else {
+            addMcidChildren(formula.getStreamInfos(), formula.getPageNumber(), formulaObject);
+        }
+    }
+
+    /** The stream infos in runs that one operator draws, in their order. */
+    private static List<List<StreamInfo>> runsOfOneOperator(List<StreamInfo> streamInfos) {
+        List<List<StreamInfo>> runs = new ArrayList<>();
+        StreamInfo last = null;
+        for (StreamInfo streamInfo : streamInfos) {
+            if (last == null || last.getOperatorIndex() != streamInfo.getOperatorIndex()
+                    || !Objects.equals(last.getXObjectName(), streamInfo.getXObjectName())) {
+                runs.add(new ArrayList<>());
+            }
+            runs.get(runs.size() - 1).add(streamInfo);
+            last = streamInfo;
+        }
+        return runs;
     }
 
     private static void createListStructElem(PDFList list, COSObject parent, COSDocument cosDocument) {
@@ -1296,6 +1328,15 @@ public class AutoTaggingProcessor {
         // An ordered style core recognized without naming its numbering: letters or roman numbers of either case,
         // Korean letters, circled numbers.
         boolean recognizedOrdered = numbering == ASAtom.ORDERED;
+        if (numbering == null || numbering == ASAtom.NONE) {
+            // A list whose style names no numbering, as a layout backend gives: veraPDF reads the list of the
+            // tagged file from its items' text, and checks it as ordered when it reads an ordered style.
+            ASAtom read = orderedNumberingVeraPdfReads(items);
+            if (read != null) {
+                numbering = read;
+                recognizedOrdered = read == ASAtom.ORDERED;
+            }
+        }
         // ListProcessor.getListNumbering returns null for unmapped styles. Fold
         // null into NONE so the hasLabel promotion and COSName.construct below
         // never receive null.
@@ -1551,6 +1592,35 @@ public class AutoTaggingProcessor {
         if (!drawn.isEmpty()) {
             processDrawnText(drawn, textNode.getPageNumber(), holdsText ? null : cosObject, cosObject);
         }
+    }
+
+    /**
+     * The numbering of the ordered style veraPDF's list detection reads in the first lines of the items, or null
+     * when it reads none or an unordered one: "35 For the ...", "36 Arabian ...", "Section 1.1: ...", a list whose
+     * first item has no number. Letters or roman numbers it reads without a case, and Korean letters and circled
+     * numbers, are Ordered.
+     */
+    static ASAtom orderedNumberingVeraPdfReads(List<ListItem> items) {
+        if (items.size() < 2) {
+            return null;
+        }
+        List<ListItemTextInfo> infos = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            TextLine first = items.get(i).getFirstLine();
+            if (first == null || first.getValue().isEmpty()) {
+                return null;
+            }
+            infos.add(new ListItemTextInfo(i, SemanticType.PARAGRAPH, first, first.getValue(), true));
+        }
+        ListInterval widest = null;
+        for (ListInterval interval : ListLabelsUtils.getListItemsIntervals(infos)) {
+            if (widest == null || interval.getNumberOfListItems() > widest.getNumberOfListItems()) {
+                widest = interval;
+            }
+        }
+        ASAtom numbering = widest == null ? null : ListProcessor.getListNumbering(widest.getNumberingStyle());
+        return numbering == null || numbering == ASAtom.NONE || numbering == ASAtom.UNORDERED
+            || numbering == ASAtom.DESCRIPTION ? null : numbering;
     }
 
     /** A label a list item's text starts with: {@code 1.}, {@code a)}, {@code (iv)}, {@code A -}, with the space after it. */

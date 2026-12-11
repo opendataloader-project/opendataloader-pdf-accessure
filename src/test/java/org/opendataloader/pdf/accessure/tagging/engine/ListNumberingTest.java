@@ -95,6 +95,12 @@ class ListNumberingTest {
     }
 
     @Test
+    void numbersWithNoPunctuationThatVeraPdfReadsAsAListAreDecimal() throws Exception {
+        // No label is read from "35 " and "36 ", but veraPDF reads the list as numbered: it needs a numbering.
+        assertThat(taggedNumbering("35 ", "36 ", false)).isEqualTo("Decimal:no Lbl");
+    }
+
+    @Test
     void aListWhoseLabelsAreLeftInTheTextGetsLblAndNumbering() throws Exception {
         assertThat(taggedNumbering("A - ", "B - ", false)).isEqualTo("UpperAlpha:Lbl");
     }
