@@ -12,7 +12,7 @@ output-open-source: Tagged PDF (<name>_tagged.pdf), PDF to Formatted HTML (<name
 output-enterprise: PDF/UA-1, PDF/UA-2
 cli-exit-codes: 0 success, 1 file failed, 2 wrong option, 3 temporary folder not writable
 open-source-scope: structure analysis, auto-tagging, PDF to Formatted HTML
-enterprise-scope: Hancom Semantics Engine, veraPDF-based validation, remediation tool, PDF/UA-1 and PDF/UA-2 export, self-hosted deployment
+enterprise-scope: Hancom Semantix Engine, veraPDF-based validation, remediation tool, PDF/UA-1 and PDF/UA-2 export, self-hosted deployment
 standards: Well-Tagged PDF (PDF Association), PDF/UA (ISO 14289), veraPDF validation
 regulations-context: European Accessibility Act, EU Web Accessibility Directive, ADA Title II, Section 508
 related-project: opendataloader-pdf (open-source PDF parser for AI-ready data)
@@ -107,7 +107,7 @@ To use Accessure from Java, see [Java library](#java-library).
 
 ## How It Works
 
-Open source reads the structure, then an option picks the output: `--format tagged-pdf` for a Tagged PDF, `--formatted-html` for PDF to Formatted HTML. Enterprise validates, remediates and exports PDF/UA.
+Open source reads the structure, then an option picks the output: `--format tagged-pdf` for a Tagged PDF, `--formatted-html` for PDF to Formatted HTML, or both. Enterprise validates, remediates and exports PDF/UA.
 
 ```
 Existing PDFs (untagged)
@@ -147,7 +147,7 @@ Existing PDFs (untagged)
 |---|:---:|:---:|
 | Auto-tagging (untagged PDF → Tagged PDF) | ✅ | ✅ |
 | PDF to Formatted HTML | ✅ | ✅ |
-| Hancom Semantics Engine | | ✅ |
+| Hancom Semantix Engine | | ✅ |
 | veraPDF-based validation | | ✅ |
 | Remediation tool (review and fix tags) | | ✅ |
 | PDF/UA-1 and PDF/UA-2 export | | ✅ |
