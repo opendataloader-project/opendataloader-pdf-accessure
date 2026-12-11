@@ -39,7 +39,7 @@
     </scm>
 
     <properties>
-        <revision>0.1.13-SNAPSHOT</revision>
+        <revision>0.1.14-SNAPSHOT</revision>
         <!-- How a deploy with -P release ends on Central: published. A check of a release
              passes false and validated, so that Central validates the upload and publishes
              nothing. -->
