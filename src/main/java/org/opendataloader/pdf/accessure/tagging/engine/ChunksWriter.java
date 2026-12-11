@@ -196,6 +196,9 @@ public class ChunksWriter {
                     result.addAll(arguments);
                     result.add(rawOperator);
                 } else {
+                    if (drawn instanceof PDXForm) {
+                        clearMarkedContentOf((PDXForm) drawn, operatorStreamKey.getPageNumber());
+                    }
                     processContentOperator(result, rawOperator, arguments, operatorIndex, operatorIndexesToStreamInfosMap, operatorName, operatorStreamKey);
                 }
                 break;
@@ -271,6 +274,56 @@ public class ChunksWriter {
     }
 
     /** Rewrites the stream of a form in place, wrapping what it draws; the new tokens are returned. */
+    /**
+     * Rewrites, once, a form that holds nothing to tag and still holds marked content, as the structure of the source
+     * file had it: its paints become artifacts, as its Do is, and no MCID is left in it that no element holds. Left
+     * as it was, a figure of the source in such a form stayed in an MCID of the old structure, inside the Do's
+     * artifact: content that is neither tagged nor an artifact.
+     *
+     * <p>The form is rewritten under a key of its own, which no operator map has: the page and name it is drawn by
+     * can be another form's, one that is tagged. A form with optional content ({@code /OC} sequences) is left as it
+     * was, as the rewrite drops marked-content sequences and would draw what an OFF group hides.
+     */
+    private void clearMarkedContentOf(PDXForm form, int pageNumber) throws IOException {
+        COSKey key = form.getObject().getKey();
+        if (key == null || enteredForms.contains(key) || !holdsMarkedContentToClear(form)
+                || !AutoTaggingProcessor.claimFormClearing(form)) {
+            return;
+        }
+        enteredForms.add(key);
+        try {
+            // A name holds no NUL character, so no form drawn by a name has this key.
+            rewriteForm(form, new OperatorStreamKey(pageNumber, "\u0000cleared " + key));
+        } finally {
+            enteredForms.remove(key);
+        }
+        form.getObject().removeKey(ASAtom.STRUCT_PARENTS);
+    }
+
+    /** Whether the form holds marked content, and none of it is optional content. */
+    private static boolean holdsMarkedContentToClear(PDXForm form) throws IOException {
+        boolean marked = false;
+        Object before = null;
+        Object last = null;
+        for (Object token : ContentStreamTokens.getTokens(form)) {
+            if (token instanceof Operator) {
+                String operator = ((Operator) token).getOperator();
+                if (Operators.BDC.equals(operator)) {
+                    // The tag comes before the properties: /OC /Name BDC.
+                    if (before instanceof COSName && ASAtom.OC.equals(((COSName) before).getName())) {
+                        return false;
+                    }
+                    marked = true;
+                } else if (Operators.BMC.equals(operator)) {
+                    marked = true;
+                }
+            }
+            before = last;
+            last = token;
+        }
+        return marked;
+    }
+
     private List<Object> rewriteForm(PDXForm form, OperatorStreamKey formKey) throws IOException {
         StaticResources.getDocument().getDocument().addChangedObject(form.getObject());
         List<Object> tokens = new ChunksWriter(graphicsState.clone(),

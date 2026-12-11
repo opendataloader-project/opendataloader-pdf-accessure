@@ -79,6 +79,8 @@ public class AutoTaggingProcessor {
     /** Forms drawn more than once: their content is artifact, whatever the pieces they held. */
     private static final Set<COSKey> sharedForms = new HashSet<>();
     private static final Set<COSKey> rewrittenSharedForms = new HashSet<>();
+    /** The forms with nothing to tag whose marked content of the source has been taken out. */
+    private static final Set<COSKey> clearedForms = new HashSet<>();
     // annotation StructParent entries: int key -> single struct element (Link)
     private static final Map<Integer, COSObject> annotationStructParents = new HashMap<>();
     private static final TreeMap<COSString, COSObject> idToStructElement =
@@ -107,6 +109,11 @@ public class AutoTaggingProcessor {
      * of their own when the page is done, or their StructParent points at nothing.
      */
     private static final List<PDAnnotation> annotationsOverOthers = new ArrayList<>();
+    /**
+     * The style of the text each text-showing operator draws, by page, form and operator index: one operator draws
+     * in one style. A link's element reads it to put text of mixed style in Spans, as it gets only stream infos.
+     */
+    private static final Map<String, Style> operatorStyles = new HashMap<>();
     // Links over one text chunk that are compared each with each; the DP-Bench documents have up to 3.
     private static final int MAX_LINKS_COMPARED = 16;
     private static int currentStructParent = 0;
@@ -133,6 +140,7 @@ public class AutoTaggingProcessor {
         sharedForms.clear();
         formOwners.clear();
         rewrittenSharedForms.clear();
+        clearedForms.clear();
         annotationStructParents.clear();
         idToStructElement.clear();
         pageNumberToFirstStructElement.clear();
@@ -140,6 +148,7 @@ public class AutoTaggingProcessor {
         structElementIdToCaptionMap.clear();
         annotationBBoxesMap.clear();
         annotationsOverOthers.clear();
+        operatorStyles.clear();
         normalizedLevels.clear();
         currentStructParent = 0;
         imageChunkFigureCounter = 0;
@@ -320,6 +329,11 @@ public class AutoTaggingProcessor {
     public static boolean isSharedForm(PDXForm form) {
         COSKey key = form.getObject().getKey();
         return key != null && sharedForms.contains(key);
+    }
+
+    /** True once for a form with nothing to tag: the one rewrite that takes its marked content out. */
+    public static boolean claimFormClearing(PDXForm form) {
+        return clearedForms.add(form.getObject().getKey());
     }
 
     /** True once for a shared form: the one rewrite it needs, however often it is drawn. */
@@ -838,8 +852,53 @@ public class AutoTaggingProcessor {
         kArray.add(objr);
         structElement.setKey(ASAtom.K, kArray);
         if (streamInfos != null) {
-            addMcidChildren(streamInfos, pageNumber, structElement);
+            List<List<StreamInfo>> runs = runsOfOneStyle(streamInfos, pageNumber);
+            if (runs.size() > 1) {
+                // Text of mixed style, as a link over a URL and the full stop after it: a Span for each run.
+                for (List<StreamInfo> run : runs) {
+                    COSObject span = addStructElement(structElement, cosDocument, TaggedPDFConstants.SPAN, pageNumber);
+                    addMcidChildren(run, pageNumber, span);
+                    discardIfEmpty(structElement, span);
+                }
+            } else {
+                addMcidChildren(streamInfos, pageNumber, structElement);
+            }
         }
+    }
+
+    private static String operatorKey(int pageNumber, StreamInfo streamInfo) {
+        return pageNumber + "/" + streamInfo.getXObjectName() + "/" + streamInfo.getOperatorIndex();
+    }
+
+    /** Records the style of the operators that draw the chunk. */
+    private static void rememberStyle(TextChunk chunk, int pageNumber) {
+        if (TextChunkUtils.isWhiteSpaceChunk(chunk)) {
+            return;
+        }
+        Style style = Style.of(chunk);
+        for (StreamInfo streamInfo : chunk.getStreamInfos()) {
+            operatorStyles.putIfAbsent(operatorKey(pageNumber, streamInfo), style);
+        }
+    }
+
+    /**
+     * The stream infos in runs of one style, by the style of their operators; a stream info of no recorded style
+     * (white space) joins the run before it.
+     */
+    private static List<List<StreamInfo>> runsOfOneStyle(List<StreamInfo> streamInfos, int pageNumber) {
+        List<List<StreamInfo>> runs = new ArrayList<>();
+        Style current = null;
+        for (StreamInfo streamInfo : streamInfos) {
+            Style style = operatorStyles.get(operatorKey(pageNumber, streamInfo));
+            if (runs.isEmpty() || style != null && current != null && !style.equals(current)) {
+                runs.add(new ArrayList<>());
+            }
+            if (style != null) {
+                current = style;
+            }
+            runs.get(runs.size() - 1).add(streamInfo);
+        }
+        return runs;
     }
 
     private static void updateDestinationsToStructureDestinations(PDDocument document, PDCatalog catalog, COSDocument cosDocument) {
@@ -1227,20 +1286,26 @@ public class AutoTaggingProcessor {
             addAttributeToStructElem(listObject, ASAtom.LIST, ASAtom.CONTINUED_FROM,
                 COSString.construct(String.valueOf(list.getPreviousList().getRecognizedStructureId()).getBytes()));
         }
+        List<ListItem> items = list.getListItems();
+        int[] labelLengths = labelLengths(items);
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            labels.add(labelLengths[i] > 0 ? items.get(i).getFirstLine().getValue().substring(0, labelLengths[i]) : null);
+        }
         ASAtom numbering = ListProcessor.getListNumbering(list.getNumberingStyle());
+        // An ordered style core recognized without naming its numbering: letters or roman numbers of either case,
+        // Korean letters, circled numbers.
+        boolean recognizedOrdered = numbering == ASAtom.ORDERED;
         // ListProcessor.getListNumbering returns null for unmapped styles. Fold
         // null into NONE so the hasLabel promotion and COSName.construct below
         // never receive null.
         if (numbering == null || numbering == ASAtom.NONE) {
-            boolean hasLabel;
-            ListItem first = list.getListItems().get(0);
-            hasLabel = first.getLabelLength() > 0;
+            boolean hasLabel = labelLengths[0] > 0;
             if (hasLabel) {
-                if (list.getListItems().size() == 1) {
+                if (items.size() == 1) {
                     numbering = ASAtom.UNORDERED;
                 } else {
-                    ListItem second = list.getListItems().get(1);
-                    if (Objects.equals(first.getLabelText(), second.getLabelText())) {
+                    if (Objects.equals(labels.get(0), labels.get(1))) {
                         numbering = ASAtom.UNORDERED;
                     } else {
                         numbering = ASAtom.ORDERED;
@@ -1250,22 +1315,34 @@ public class AutoTaggingProcessor {
                 numbering = ASAtom.NONE;
             }
         }
+        // The labels name the numbering of an ordered list, and of a list of one item: 1., a), (iv).
+        if (numbering == ASAtom.ORDERED || numbering == ASAtom.UNORDERED && items.size() == 1) {
+            ASAtom labelled = numberingOfLabels(labels);
+            if (labelled != null) {
+                numbering = labelled;
+            }
+        }
         if (!isPDF2_0) {
             if (numbering == ASAtom.UNORDERED) {
                 numbering = ASAtom.DISC;
-            } else if (numbering == ASAtom.ORDERED || numbering == ASAtom.DESCRIPTION) {
+            } else if (numbering == ASAtom.ORDERED) {
+                // PDF 1.7 has no Ordered, and PDF/UA-1 checks of lists need one of its five numberings for an ordered list:
+                // Decimal names the order of a style core recognized as ordered when the labels name none.
+                numbering = recognizedOrdered ? ASAtom.DECIMAL : ASAtom.NONE;
+            } else if (numbering == ASAtom.DESCRIPTION) {
                 numbering = ASAtom.NONE;
             }
         }
         addAttributeToStructElem(listObject, ASAtom.LIST, ASAtom.LIST_NUMBERING, COSName.construct(numbering));
 
-        for (ListItem listItem : list.getListItems()) {
+        for (int index = 0; index < items.size(); index++) {
+            ListItem listItem = items.get(index);
             COSObject listItemObject = addStructElement(listObject, cosDocument, TaggedPDFConstants.LI, listItem.getPageNumber());
-            int labelLength = listItem.getLabelLength();
+            int labelLength = labelLengths[index];
             if (labelLength > 0) {
                 COSObject lblObject = addStructElement(listItemObject, cosDocument, TaggedPDFConstants.LBL, listItem.getPageNumber());
                 SemanticTextNode lblTextNode = new SemanticTextNode();
-                lblTextNode.add(new TextLine(listItem.getFirstLine(), 0, listItem.getLabelLength()));
+                lblTextNode.add(new TextLine(listItem.getFirstLine(), 0, labelLength));
                 processTextNode(lblTextNode, lblObject);
                 discardIfEmpty(listItemObject, lblObject);
             }
@@ -1275,10 +1352,10 @@ public class AutoTaggingProcessor {
                 lBodyTextNode.add(line);
             }
             if (labelLength > 0) {
-                lBodyTextNode.setFirstLine(new TextLine(listItem.getFirstLine(), listItem.getLabelLength(),
+                lBodyTextNode.setFirstLine(new TextLine(listItem.getFirstLine(), labelLength,
                     listItem.getFirstLine().getValue().length()));
             }
-            processTextNode(lBodyTextNode, lBodyObject);
+            processTextNode(lBodyTextNode, lBodyObject, holdsText(listItem.getContents()));
             addKids(listItem.getContents(), lBodyObject, cosDocument);
             discardIfEmpty(listItemObject, lBodyObject);
             discardIfEmpty(listObject, listItemObject);
@@ -1418,9 +1495,20 @@ public class AutoTaggingProcessor {
     }
 
     private static void processTextNode(SemanticTextNode textNode, COSObject cosObject) {
+        processTextNode(textNode, cosObject, false);
+    }
+
+    /**
+     * Tags the text of a node as the content of an element.
+     *
+     * @param besideText whether the element also gets child elements that hold text, as a list item's body gets
+     *                   the paragraphs under it
+     */
+    private static void processTextNode(SemanticTextNode textNode, COSObject cosObject, boolean besideText) {
         Map.Entry<BoundingBox, PDAnnotation> bBoxToAnnotation = null;
         List<StreamInfo> streamInfos = new ArrayList<>();
         List<DrawnTextChunk> drawn = new ArrayList<>();
+        StyledRuns styled = new StyledRuns(textNode, cosObject, besideText);
         boolean holdsText = false;
         for (TextColumn textColumn : textNode.getColumns()) {
             for (TextLine textLine : textColumn.getLines()) {
@@ -1430,6 +1518,7 @@ public class AutoTaggingProcessor {
                         continue;
                     }
                     holdsText = true;
+                    rememberStyle(textChunk, textNode.getPageNumber());
                     if (bBoxToAnnotation != null &&
                         (!isAnnotIntersectWithBoundingBox(bBoxToAnnotation.getKey(), textChunk.getBoundingBox()) ||
                             glyphsWithin(textChunk, -Double.MAX_VALUE,
@@ -1442,14 +1531,16 @@ public class AutoTaggingProcessor {
                     }
                     SortedMap<BoundingBox, PDAnnotation> annots = getAnnotationsByBBox(textChunk.getBoundingBox());
                     if (!annots.isEmpty()) {
+                        styled.end();
                         bBoxToAnnotation = processAnnotsForTextChunk(cosObject, bBoxToAnnotation, streamInfos,
                             textChunk, annots);
-                    } else {
+                    } else if (bBoxToAnnotation != null || !styled.take(textChunk, streamInfos)) {
                         streamInfos.addAll(textChunk.getStreamInfos());
                     }
                 }
             }
         }
+        styled.end();
         if (bBoxToAnnotation != null) {
             createAnnotationStructElem(StaticResources.getDocument().getDocument(), cosObject, bBoxToAnnotation.getValue(),
                 streamInfos, textNode.getPageNumber());
@@ -1459,6 +1550,283 @@ public class AutoTaggingProcessor {
         }
         if (!drawn.isEmpty()) {
             processDrawnText(drawn, textNode.getPageNumber(), holdsText ? null : cosObject, cosObject);
+        }
+    }
+
+    /** A label a list item's text starts with: {@code 1.}, {@code a)}, {@code (iv)}, {@code A -}, with the space after it. */
+    private static final java.util.regex.Pattern LEADING_LABEL = java.util.regex.Pattern.compile(
+        "^\\s*(?:\\(([0-9]{1,3}|[A-Za-z]{1,5})\\)|([0-9]{1,3}|[A-Za-z]{1,5})(?:[.)]|\\s*[-\u2013\u2014:]))\\s+");
+
+    /**
+     * The length of each item's label: the item's own, or, when no item of the list has one, the label each item's
+     * text starts with where every item starts with one and they count up as one numbering ({@code A -},
+     * {@code B -}, {@code C -}), as a layout backend can leave the labels in the items' text. Zero for no label.
+     */
+    static int[] labelLengths(List<ListItem> items) {
+        int[] lengths = new int[items.size()];
+        boolean own = false;
+        for (int i = 0; i < items.size(); i++) {
+            lengths[i] = items.get(i).getLabelLength();
+            own |= lengths[i] > 0;
+        }
+        if (own || items.size() < 2) {
+            return lengths;
+        }
+        int[] read = new int[items.size()];
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            TextLine first = items.get(i).getFirstLine();
+            java.util.regex.Matcher m = first == null ? null : LEADING_LABEL.matcher(first.getValue());
+            if (m == null || !m.find() || m.end() >= first.getValue().length()) {
+                return lengths;
+            }
+            read[i] = m.end();
+            labels.add(m.group(1) != null ? m.group(1) : m.group(2));
+        }
+        return numberingOfLabels(labels) != null && countUp(labels) ? read : lengths;
+    }
+
+    /** Whether labels count up by one: as numbers, as roman numbers or as letters. */
+    private static boolean countUp(List<String> labels) {
+        List<Integer> numbers = new ArrayList<>();
+        List<Integer> romans = new ArrayList<>();
+        List<Integer> letters = new ArrayList<>();
+        for (String label : labels) {
+            String lower = label.toLowerCase(Locale.ROOT);
+            numbers.add(lower.matches("[0-9]+") ? Integer.parseInt(lower) : -1);
+            romans.add(romanValue(lower));
+            letters.add(lower.length() == 1 && lower.charAt(0) >= 'a' && lower.charAt(0) <= 'z' ? lower.charAt(0) - 'a' + 1 : -1);
+        }
+        return !numbers.contains(-1) && countsUp(numbers) || !romans.contains(0) && countsUp(romans)
+            || !letters.contains(-1) && countsUp(letters);
+    }
+
+    /**
+     * The numbering the labels of a list show, or null when they show none: Decimal for numbers ({@code 2.1} and
+     * circled numbers too), UpperRoman or LowerRoman for roman numbers that count up, UpperAlpha or LowerAlpha for letters. A label
+     * is read without the punctuation around it: {@code 1.}, {@code a)}, {@code (iv)}. Roman numbers and letters are
+     * of one case; a label of one letter that is a roman number is one when the labels count up as roman numbers
+     * and not as letters, as {@code i}, {@code ii}, and a list of one item labelled {@code i} or {@code I} is roman.
+     */
+    static ASAtom numberingOfLabels(List<String> texts) {
+        List<String> labels = new ArrayList<>();
+        for (String label : texts) {
+            String core = label == null ? "" : label.replaceAll("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$", "");
+            if (core.isEmpty()) {
+                return null;
+            }
+            labels.add(core);
+        }
+        if (labels.stream().allMatch(l -> l.matches("[0-9]+(\\.[0-9]+)*")
+                || l.chars().allMatch(AutoTaggingProcessor::isCircledNumber))) {
+            return ASAtom.DECIMAL;
+        }
+        boolean upper = labels.stream().allMatch(l -> l.equals(l.toUpperCase(Locale.ROOT)));
+        boolean lower = labels.stream().allMatch(l -> l.equals(l.toLowerCase(Locale.ROOT)));
+        if (upper == lower) {
+            return null;
+        }
+        List<Integer> roman = new ArrayList<>();
+        for (String label : labels) {
+            int value = romanValue(label.toLowerCase(Locale.ROOT));
+            if (value <= 0) {
+                roman = null;
+                break;
+            }
+            roman.add(value);
+        }
+        boolean letters = labels.stream().allMatch(l -> l.length() == 1 && l.charAt(0) >= 'a' && l.charAt(0) <= 'z'
+            || l.length() == 1 && l.charAt(0) >= 'A' && l.charAt(0) <= 'Z');
+        boolean romanCountsUp = roman != null && (roman.size() == 1 ? roman.get(0) == 1 : countsUp(roman));
+        List<Integer> letterValues = new ArrayList<>();
+        if (letters) {
+            for (String label : labels) {
+                letterValues.add(Character.toLowerCase(label.charAt(0)) - 'a' + 1);
+            }
+        }
+        if (romanCountsUp && !(letters && letterValues.size() > 1 && countsUp(letterValues))) {
+            return upper ? ASAtom.UPPER_ROMAN : ASAtom.LOWER_ROMAN;
+        }
+        if (letters) {
+            return upper ? ASAtom.UPPER_ALPHA : ASAtom.LOWER_ALPHA;
+        }
+        return null;
+    }
+
+    private static boolean isCircledNumber(int c) {
+        return c >= 0x2460 && c <= 0x2473 || c >= 0x2776 && c <= 0x2793 || c == 0x24EA || c >= 0x24F5 && c <= 0x24FE;
+    }
+
+    /** Whether each value is the one before it plus one. */
+    private static boolean countsUp(List<Integer> values) {
+        for (int i = 1; i < values.size(); i++) {
+            if (values.get(i) != values.get(i - 1) + 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The value of a lower-case roman number written in the usual way, 0 when it is not one. */
+    private static int romanValue(String s) {
+        if (!s.matches("m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})") || s.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (int i = 0; i < s.length(); i++) {
+            int v = romanDigit(s.charAt(i));
+            if (i + 1 < s.length() && v < romanDigit(s.charAt(i + 1))) {
+                total -= v;
+            } else {
+                total += v;
+            }
+        }
+        return total;
+    }
+
+    private static int romanDigit(char c) {
+        switch (c) {
+            case 'i': return 1;
+            case 'v': return 5;
+            case 'x': return 10;
+            case 'l': return 50;
+            case 'c': return 100;
+            case 'd': return 500;
+            default: return 1000;
+        }
+    }
+
+    /** Whether contents hold text: a text node, a list or a table. */
+    private static boolean holdsText(List<IObject> contents) {
+        for (IObject content : contents) {
+            if (content instanceof SemanticTextNode || content instanceof PDFList || content instanceof TableBorder) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Puts the text an element holds itself in Spans, one for each run of one style, when its text, with the text of
+     * its links, has more than one style or the element has child elements that hold text: an italic name in a
+     * caption, a bold term in a paragraph, a label before a link of another colour, the first line of a list item's
+     * body above the paragraphs under it.
+     *
+     * <p>PDF/UA-1 checks built on veraPDF's WCAG algorithms flag the text an element holds itself whose font size,
+     * italic angle, colour or font weight is not the element's, where the element's value of each is the one most of
+     * the text of the element and of the elements under it has, by width. Which value that is turns on the widths of
+     * the chunks as the checks read them and on the text under the child elements, so the text the element holds
+     * itself is put in Spans whole: the element then holds no text to compare, and each Span holds text of one style.
+     * Text of one style with no text under child elements is left as it is.
+     *
+     * <p>White space joins the run when it has the run's style and stays with the element otherwise; the checks skip
+     * it. The element's text before a run goes in first, so the element's kids keep the reading order. Text under a
+     * link is the link's: a run ends where a link starts.
+     */
+    private static final class StyledRuns {
+        private final COSObject element;
+        private final Integer pageNumber;
+        private final boolean active;
+        private final List<StreamInfo> run = new ArrayList<>();
+        private Style runStyle;
+        private COSObject span;
+
+        StyledRuns(SemanticTextNode textNode, COSObject element, boolean besideText) {
+            this.element = element;
+            this.pageNumber = textNode.getPageNumber();
+            this.active = besideText || styles(textNode) > 1;
+        }
+
+        /**
+         * The styles of the text of the node, not drawn and not white space; the text under its links counts, as
+         * the checks count it for the element.
+         */
+        private static int styles(SemanticTextNode textNode) {
+            Set<Style> styles = new HashSet<>();
+            for (TextColumn column : textNode.getColumns()) {
+                for (TextLine line : column.getLines()) {
+                    for (TextChunk chunk : line.getTextChunks()) {
+                        if (!(chunk instanceof DrawnTextChunk) && !TextChunkUtils.isWhiteSpaceChunk(chunk)) {
+                            styles.add(Style.of(chunk));
+                        }
+                    }
+                }
+            }
+            return styles.size();
+        }
+
+        /**
+         * Takes the chunk into the Span of its run, first giving the element the text it holds in
+         * {@code elementText}; false when the chunk stays with the element.
+         */
+        boolean take(TextChunk chunk, List<StreamInfo> elementText) {
+            if (!active) {
+                return false;
+            }
+            Style style = Style.of(chunk);
+            if (TextChunkUtils.isWhiteSpaceChunk(chunk) && !style.equals(runStyle)) {
+                end();
+                return false;
+            }
+            if (!style.equals(runStyle)) {
+                end();
+                addMcidChildren(elementText, pageNumber, element);
+                elementText.clear();
+                span = addStructElement(element, StaticResources.getDocument().getDocument(), TaggedPDFConstants.SPAN,
+                    pageNumber);
+                runStyle = style;
+            }
+            run.addAll(chunk.getStreamInfos());
+            return true;
+        }
+
+        /** Gives the Span of the current run its text, and ends the run. */
+        void end() {
+            if (span != null) {
+                addMcidChildren(run, pageNumber, span);
+                discardIfEmpty(element, span);
+            }
+            span = null;
+            runStyle = null;
+            run.clear();
+        }
+    }
+
+    /** What the checks compare: font size, italic angle, colour and font weight, each as the same value or not. */
+    private static final class Style {
+        private final double fontSize;
+        private final double italicAngle;
+        private final double[] color;
+        private final double fontWeight;
+
+        Style(double fontSize, double italicAngle, double[] color, double fontWeight) {
+            this.fontSize = fontSize;
+            this.italicAngle = italicAngle;
+            this.color = color;
+            this.fontWeight = fontWeight;
+        }
+
+        static Style of(TextChunk chunk) {
+            return new Style(chunk.getFontSize(), chunk.getItalicAngle(), chunk.getFontColor(),
+                chunk.getFontWeight());
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Style)) {
+                return false;
+            }
+            Style other = (Style) o;
+            // Double.equals, as the checks compare: NaN equals NaN, and 0.0 differs from -0.0.
+            return Double.valueOf(fontSize).equals(other.fontSize)
+                && Double.valueOf(italicAngle).equals(other.italicAngle)
+                && Arrays.equals(color, other.color)
+                && Double.valueOf(fontWeight).equals(other.fontWeight);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(fontSize, italicAngle, Arrays.hashCode(color), fontWeight);
         }
     }
 
