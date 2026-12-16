@@ -1873,6 +1873,9 @@ public class AutoTaggingProcessor {
         List<DrawnTextChunk> drawn = new ArrayList<>();
         StyledRuns styled = new StyledRuns(textNode, cosObject, besideText);
         boolean holdsText = false;
+        // A node read from the document's own structure tree can run onto the next page, as a paragraph
+        // does; the operator indexes of its text are those of the page that draws it.
+        Integer pageNumber = textNode.getPageNumber();
         for (TextColumn textColumn : textNode.getColumns()) {
             for (TextLine textLine : textColumn.getLines()) {
                 for (TextChunk textChunk : textLine.getTextChunks()) {
@@ -1881,13 +1884,28 @@ public class AutoTaggingProcessor {
                         continue;
                     }
                     holdsText = true;
-                    rememberStyle(textChunk, textNode.getPageNumber());
+                    Integer chunkPage = textChunk.getPageNumber() != null ? textChunk.getPageNumber() : pageNumber;
+                    if (!Objects.equals(chunkPage, pageNumber)) {
+                        styled.end();
+                        if (bBoxToAnnotation != null) {
+                            createAnnotationStructElem(StaticResources.getDocument().getDocument(), cosObject,
+                                bBoxToAnnotation.getValue(), streamInfos, pageNumber);
+                            annotationBBoxesMap.remove(bBoxToAnnotation.getKey());
+                            bBoxToAnnotation = null;
+                        } else {
+                            addMcidChildren(streamInfos, pageNumber, cosObject);
+                        }
+                        streamInfos.clear();
+                        pageNumber = chunkPage;
+                        styled.onPage(pageNumber);
+                    }
+                    rememberStyle(textChunk, pageNumber);
                     if (bBoxToAnnotation != null &&
                         (!isAnnotIntersectWithBoundingBox(bBoxToAnnotation.getKey(), textChunk.getBoundingBox()) ||
                             glyphsWithin(textChunk, -Double.MAX_VALUE,
                                 bBoxToAnnotation.getKey().getLeftX()) != null)) {
                         createAnnotationStructElem(StaticResources.getDocument().getDocument(), cosObject,
-                            bBoxToAnnotation.getValue(), streamInfos, textNode.getPageNumber());
+                            bBoxToAnnotation.getValue(), streamInfos, pageNumber);
                         annotationBBoxesMap.remove(bBoxToAnnotation.getKey());
                         streamInfos.clear();
                         bBoxToAnnotation = null;
@@ -1906,14 +1924,30 @@ public class AutoTaggingProcessor {
         styled.end();
         if (bBoxToAnnotation != null) {
             createAnnotationStructElem(StaticResources.getDocument().getDocument(), cosObject, bBoxToAnnotation.getValue(),
-                streamInfos, textNode.getPageNumber());
+                streamInfos, pageNumber);
             annotationBBoxesMap.remove(bBoxToAnnotation.getKey());
         } else {
-            addMcidChildren(streamInfos, textNode.getPageNumber(), cosObject);
+            addMcidChildren(streamInfos, pageNumber, cosObject);
         }
-        if (!drawn.isEmpty()) {
-            processDrawnText(drawn, textNode.getPageNumber(), holdsText ? null : cosObject, cosObject);
+        List<List<DrawnTextChunk>> drawnByPage = runsOfOnePage(drawn, textNode.getPageNumber());
+        for (List<DrawnTextChunk> run : drawnByPage) {
+            Integer runPage = run.get(0).getPageNumber() != null ? run.get(0).getPageNumber() : textNode.getPageNumber();
+            processDrawnText(run, runPage, holdsText || drawnByPage.size() > 1 ? null : cosObject, cosObject);
         }
+    }
+
+    private static List<List<DrawnTextChunk>> runsOfOnePage(List<DrawnTextChunk> chunks, Integer nodePage) {
+        List<List<DrawnTextChunk>> runs = new ArrayList<>();
+        Integer runPage = null;
+        for (DrawnTextChunk chunk : chunks) {
+            Integer page = chunk.getPageNumber() != null ? chunk.getPageNumber() : nodePage;
+            if (runs.isEmpty() || !Objects.equals(page, runPage)) {
+                runs.add(new ArrayList<>());
+                runPage = page;
+            }
+            runs.get(runs.size() - 1).add(chunk);
+        }
+        return runs;
     }
 
     /**
@@ -2117,7 +2151,7 @@ public class AutoTaggingProcessor {
      */
     private static final class StyledRuns {
         private final COSObject element;
-        private final Integer pageNumber;
+        private Integer pageNumber;
         private final boolean active;
         private final List<StreamInfo> run = new ArrayList<>();
         private Style runStyle;
@@ -2170,6 +2204,11 @@ public class AutoTaggingProcessor {
             }
             run.addAll(chunk.getStreamInfos());
             return true;
+        }
+
+        /** The page of the text that follows; the run before it has ended. */
+        void onPage(Integer page) {
+            pageNumber = page;
         }
 
         /** Gives the Span of the current run its text, and ends the run. */
@@ -2630,12 +2669,18 @@ public class AutoTaggingProcessor {
                 COSObject kids = parent.getKey(ASAtom.K);
                 for (int i = kids.size() - 1; i >= 0; i--) {
                     COSObject kid = kids.at(i);
-                    if (kid.getType() != COSObjType.COS_INTEGER) {
+                    // A reference that names the page is to this page too: its element has content on no other.
+                    boolean pageReference = kid.getType() == COSObjType.COS_DICT
+                        && ASAtom.MCR.equals(kid.getNameKey(ASAtom.TYPE))
+                        && (kid.getKey(ASAtom.STM) == null || kid.getKey(ASAtom.STM).empty());
+                    if (kid.getType() != COSObjType.COS_INTEGER && !pageReference) {
                         continue;
                     }
-                    int mcid = kid.getInteger().intValue();
+                    int mcid = (pageReference ? kid.getKey(ASAtom.MCID) : kid).getInteger().intValue();
                     if (merged[mcid]) {
                         kids.remove(i);
+                    } else if (pageReference) {
+                        kid.setKey(ASAtom.MCID, COSInteger.construct(newMcid[mcid]));
                     } else {
                         kids.set(i, COSInteger.construct(newMcid[mcid]));
                     }
@@ -2714,6 +2759,13 @@ public class AutoTaggingProcessor {
             parentStructElement.setKey(ASAtom.K, array);
             kids = array;
         }
+        // An integer MCID names marked content of the element's /Pg; content on another page, or of an element
+        // with no /Pg, needs a reference that names its page (ISO 32000-1 14.7.4.2).
+        COSObject page = pageNumber == null ? null : StaticResources.getDocument().getPages().get(pageNumber).getObject();
+        COSObject elementPage = parentStructElement.getKey(ASAtom.PG);
+        boolean hasPage = elementPage != null && !elementPage.empty();
+        COSObject otherPage = page != null && (!hasPage || !Objects.equals(elementPage.getKey(), page.getKey()))
+            ? page : null;
         for (StreamInfo streamInfo : streamInfoList) {
             OperatorStreamKey operatorStreamKey = new OperatorStreamKey(pageNumber, streamInfo.getXObjectName());
             if (streamInfo.getXObjectName() != null && !formOwners.containsKey(operatorStreamKey)) {
@@ -2743,11 +2795,20 @@ public class AutoTaggingProcessor {
                     mcrDictionary.setKey(ASAtom.TYPE, COSName.construct(ASAtom.MCR));
                     mcrDictionary.setKey(ASAtom.MCID, mcidObject);
                     mcrDictionary.setKey(ASAtom.STM, pdxObject.getObject());
+                    if (otherPage != null) {
+                        mcrDictionary.setKey(ASAtom.PG, otherPage);
+                    }
                     kids.add(mcrDictionary);
                 }
                 // An integer MCID here would name the page's own marked content with this
                 // form's numbering: measured, a signature's Figure took MCID 0, the page's first
                 // paragraph. With no form to point at, the piece gets no reference at all.
+            } else if (otherPage != null) {
+                COSObject mcrDictionary = COSDictionary.construct();
+                mcrDictionary.setKey(ASAtom.TYPE, COSName.construct(ASAtom.MCR));
+                mcrDictionary.setKey(ASAtom.PG, otherPage);
+                mcrDictionary.setKey(ASAtom.MCID, mcidObject);
+                kids.add(mcrDictionary);
             } else {
                 kids.add(mcidObject);
             }
