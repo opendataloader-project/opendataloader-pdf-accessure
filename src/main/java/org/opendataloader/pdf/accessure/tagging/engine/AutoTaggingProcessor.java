@@ -199,6 +199,7 @@ public class AutoTaggingProcessor {
             structParentsIntegers.put(operatorStreamKey, currentStructParent++);
         }
         List<PDPage> rawPages = document.getPages();
+        Map<COSKey, Integer> pagesLeftByContents = pagesByContents(rawPages);
         for (int pageNumber = 0; pageNumber < rawPages.size(); pageNumber++) {
             PDPage page = rawPages.get(pageNumber);
             OperatorStreamKey operatorStreamKey = new OperatorStreamKey(pageNumber, null);
@@ -208,11 +209,20 @@ public class AutoTaggingProcessor {
                 cosDocument.addChangedObject(page.getObject());
             }
             COSObject contentsObject = page.getKey(ASAtom.CONTENTS);
+            // The operator indexes of the extraction are those of the content as the document holds
+            // it, and each page's marked content carries MCIDs of its own. A stream or array that a
+            // later page also draws, as its /Contents or in its array, is left as it was, and this
+            // page gets a stream of its own.
+            for (COSKey key : contentsKeys(page)) {
+                pagesLeftByContents.merge(key, -1, Integer::sum);
+            }
+            COSKey contentsKey = contentsObject == null ? null : contentsObject.getKey();
+            boolean drawnLater = contentsKey != null && pagesLeftByContents.get(contentsKey) > 0;
             PDResourcesHandler resourceHandler = PDResourcesHandler.getInstance(page.getResources(), page.isInheritedResources());
             List<Object> processedTokens = new ChunksWriter(new GraphicsState(resourceHandler),
                 resourceHandler).processTokens(ContentStreamTokens.getTokens(page.getContent()), operatorStreamKey);
             if (processedTokens.size() <= MAX_TOKENS_PER_STREAM) {
-                if (contentsObject != null && contentsObject.isIndirect() != null && contentsObject.isIndirect()) {
+                if (!drawnLater && contentsObject != null && contentsObject.isIndirect() != null && contentsObject.isIndirect()) {
                     setUpContents(contentsObject, processedTokens);
                     cosDocument.addChangedObject(contentsObject);
                 } else {
@@ -230,6 +240,37 @@ public class AutoTaggingProcessor {
                 page.getObject().setKey(ASAtom.CONTENTS, streamsArray);
                 cosDocument.addChangedObject(page.getObject());
             }
+        }
+    }
+
+    private static Map<COSKey, Integer> pagesByContents(List<PDPage> pages) {
+        Map<COSKey, Integer> pagesByContents = new HashMap<>();
+        for (PDPage page : pages) {
+            for (COSKey key : contentsKeys(page)) {
+                pagesByContents.merge(key, 1, Integer::sum);
+            }
+        }
+        return pagesByContents;
+    }
+
+    private static Set<COSKey> contentsKeys(PDPage page) {
+        Set<COSKey> keys = new HashSet<>();
+        COSObject contents = page.getKey(ASAtom.CONTENTS);
+        if (contents == null) {
+            return keys;
+        }
+        addKey(keys, contents);
+        if (contents.getType() == COSObjType.COS_ARRAY) {
+            for (int index = 0; index < contents.size(); index++) {
+                addKey(keys, contents.at(index));
+            }
+        }
+        return keys;
+    }
+
+    private static void addKey(Set<COSKey> keys, COSObject object) {
+        if (object != null && object.getKey() != null) {
+            keys.add(object.getKey());
         }
     }
 
