@@ -243,7 +243,6 @@ public class AutoTaggingProcessor {
         }
     }
 
-    /** How many pages draw each indirect content stream or array: a document appended to itself shares them. */
     private static Map<COSKey, Integer> pagesByContents(List<PDPage> pages) {
         Map<COSKey, Integer> pagesByContents = new HashMap<>();
         for (PDPage page : pages) {
@@ -254,7 +253,6 @@ public class AutoTaggingProcessor {
         return pagesByContents;
     }
 
-    /** The indirect objects a page draws: its {@code /Contents} and, for an array, each stream in it. */
     private static Set<COSKey> contentsKeys(PDPage page) {
         Set<COSKey> keys = new HashSet<>();
         COSObject contents = page.getKey(ASAtom.CONTENTS);
