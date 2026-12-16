@@ -72,6 +72,8 @@ public class AutoTaggingProcessor {
 
     private static final Logger LOGGER = Logger.getLogger(AutoTaggingProcessor.class.getCanonicalName());
 
+    private static final ASAtom IRT = ASAtom.getASAtom("IRT");
+
     private static final Map<OperatorStreamKey, Map<Integer, Set<StreamInfo>>> operatorIndexesToStreamInfosMap = new LinkedHashMap<>();
     private static final Map<OperatorStreamKey, List<COSObject>> structParents = new LinkedHashMap<>();
     private static final Map<OperatorStreamKey, Integer> structParentsIntegers = new LinkedHashMap<>();
@@ -161,6 +163,7 @@ public class AutoTaggingProcessor {
         COSDocument cosDocument = document.getDocument();
         PDCatalog catalog = document.getCatalog();
         setMarkInfo(catalog, cosDocument);
+        splitRepeatedPages(document, cosDocument);
         COSObject structTreeRoot = createStructTreeRoot(catalog, cosDocument, document);
         createStructureTreeElements(document, contents, structTreeRoot, cosDocument);
         // Giving up a form's structure can remove elements it left empty: a shared form here,
@@ -240,6 +243,278 @@ public class AutoTaggingProcessor {
                 page.getObject().setKey(ASAtom.CONTENTS, streamsArray);
                 cosDocument.addChangedObject(page.getObject());
             }
+        }
+    }
+
+    /**
+     * Gives a page object of its own to each place where the page tree lists a page it listed
+     * before, and a node of its own to each place where it lists a node it listed before. One page
+     * object has one /StructParents, so two pages that are one object cannot each have their own
+     * marked content. The copy shares the content and resources, and has copies of the annotations:
+     * an annotation belongs to the Annots of one page only (ISO 32000-1 12.5.2), and a page or node
+     * has one /Parent (7.7.3).
+     */
+    private static void splitRepeatedPages(PDDocument document, COSDocument cosDocument) {
+        COSObject root = document.getCatalog().getKey(ASAtom.PAGES);
+        List<PDPage> pages = document.getPages();
+        List<COSKey> listedKeys = new ArrayList<>();
+        listPages(root, listedKeys, new HashSet<>());
+        if (listedKeys.size() != pages.size()) {
+            LOGGER.log(Level.WARNING, "The page tree lists {0} pages and the document has {1}; repeated pages are left shared",
+                new Object[] {listedKeys.size(), pages.size()});
+            return;
+        }
+        boolean repeated = false;
+        Set<COSKey> seen = new HashSet<>();
+        for (int pageNumber = 0; pageNumber < pages.size(); pageNumber++) {
+            COSKey key = listedKeys.get(pageNumber);
+            if (key == null || !key.equals(pages.get(pageNumber).getObject().getKey())) {
+                LOGGER.log(Level.WARNING, "The page tree does not list page {0} where the document has it; repeated pages are left shared",
+                    pageNumber + 1);
+                return;
+            }
+            repeated |= !seen.add(key);
+        }
+        if (!repeated) {
+            return;
+        }
+        List<COSObject> pageObjects = new ArrayList<>();
+        List<COSObject> originalPages = new ArrayList<>();
+        for (PDPage page : pages) {
+            originalPages.add(page.getObject());
+        }
+        splitNode(root, new PageSplit(pageObjects, originalPages), new HashSet<>(), cosDocument);
+        for (int pageNumber = 0; pageNumber < pages.size(); pageNumber++) {
+            if (!pageObjects.get(pageNumber).getKey().equals(listedKeys.get(pageNumber))) {
+                pages.get(pageNumber).setObject(pageObjects.get(pageNumber));
+            }
+        }
+    }
+
+    /** A node listed twice is counted twice, as veraPDF counts it. */
+    private static void listPages(COSObject node, List<COSKey> listedKeys, Set<COSKey> ancestors) {
+        COSObject kids = node == null ? null : node.getKey(ASAtom.KIDS);
+        if (kids == null || kids.getType() != COSObjType.COS_ARRAY || node.getKey() != null && !ancestors.add(node.getKey())) {
+            return;
+        }
+        for (int index = 0; index < kids.size(); index++) {
+            COSObject kid = kids.at(index);
+            if (ASAtom.PAGES.equals(kid.getNameKey(ASAtom.TYPE))) {
+                listPages(kid, listedKeys, ancestors);
+            } else {
+                listedKeys.add(kid.getKey());
+            }
+        }
+        ancestors.remove(node.getKey());
+    }
+
+    private static final class PageSplit {
+        final List<COSObject> pageObjects;
+        final List<COSObject> originalPages;
+        final Set<COSKey> listedNodes = new HashSet<>();
+        final Set<COSKey> listedPages = new HashSet<>();
+        final Set<COSKey> listedKidsArrays = new HashSet<>();
+
+        PageSplit(List<COSObject> pageObjects, List<COSObject> originalPages) {
+            this.pageObjects = pageObjects;
+            this.originalPages = originalPages;
+        }
+    }
+
+    private static void splitNode(COSObject node, PageSplit split, Set<COSKey> ancestors, COSDocument cosDocument) {
+        COSObject kids = node.getKey(ASAtom.KIDS);
+        if (kids == null || kids.getType() != COSObjType.COS_ARRAY || node.getKey() != null && !ancestors.add(node.getKey())) {
+            return;
+        }
+        if (kids.getKey() != null && !split.listedKidsArrays.add(kids.getKey())) {
+            kids = copyArray(kids);
+            node.setKey(ASAtom.KIDS, kids);
+            cosDocument.addChangedObject(node);
+        }
+        for (int index = 0; index < kids.size(); index++) {
+            COSObject kid = kids.at(index);
+            boolean isNode = ASAtom.PAGES.equals(kid.getNameKey(ASAtom.TYPE));
+            COSKey originalKey = kid.getKey();
+            if (isNode && originalKey != null && ancestors.contains(originalKey)
+                || split.pageObjects.size() >= split.originalPages.size()) {
+                continue;
+            }
+            if (!(isNode ? split.listedNodes : split.listedPages).add(originalKey)) {
+                COSObject original = kid;
+                kid = copyDictionary(original, cosDocument);
+                kid.setKey(ASAtom.PARENT, node);
+                if (isNode) {
+                    kid.setKey(ASAtom.KIDS, copyArray(original.getKey(ASAtom.KIDS)));
+                } else {
+                    // A bead belongs to the page its /P names (12.4.3): the copy is left out of the article.
+                    kid.removeKey(ASAtom.B);
+                    copyAnnotations(original, kid, split.originalPages, cosDocument);
+                }
+                kids.set(index, kid);
+                cosDocument.addChangedObject(node);
+                if (Boolean.TRUE.equals(kids.isIndirect())) {
+                    cosDocument.addChangedObject(kids);
+                }
+            } else if (node.getKey() != null && !node.getKey().equals(kid.getKey(ASAtom.PARENT).getKey())) {
+                // veraPDF, reading the tree, gives a kid that two nodes list the last of them as /Parent.
+                kid.setKey(ASAtom.PARENT, node);
+                cosDocument.addChangedObject(kid);
+            }
+            if (isNode) {
+                // A copy has a key of its own: its original stays an ancestor while the copy is walked.
+                boolean copied = originalKey != null && !originalKey.equals(kid.getKey()) && ancestors.add(originalKey);
+                splitNode(kid, split, ancestors, cosDocument);
+                if (copied) {
+                    ancestors.remove(originalKey);
+                }
+            } else {
+                split.pageObjects.add(kid);
+            }
+        }
+        ancestors.remove(node.getKey());
+    }
+
+    private static COSObject copyArray(COSObject original) {
+        COSObject copy = COSArray.construct();
+        if (original != null && original.getType() == COSObjType.COS_ARRAY) {
+            for (int index = 0; index < original.size(); index++) {
+                copy.add(original.at(index));
+            }
+        }
+        return copy;
+    }
+
+    private static COSObject copyDictionary(COSObject original, COSDocument cosDocument) {
+        COSObject copy = COSIndirect.construct(COSDictionary.construct(), cosDocument);
+        for (ASAtom key : original.getKeySet()) {
+            copy.setKey(key, original.getKey(key));
+        }
+        cosDocument.addObject(copy);
+        return copy;
+    }
+
+    private static void copyAnnotations(COSObject original, COSObject copy, List<COSObject> originalPages,
+                                        COSDocument cosDocument) {
+        COSObject annots = original.getKey(ASAtom.ANNOTS);
+        if (annots == null || annots.getType() != COSObjType.COS_ARRAY) {
+            return;
+        }
+        Map<COSKey, COSObject> copies = new HashMap<>();
+        COSObject copiedAnnots = COSArray.construct();
+        for (int index = 0; index < annots.size(); index++) {
+            COSObject annotation = annots.at(index);
+            if (annotation.getType() != COSObjType.COS_DICT) {
+                copiedAnnots.add(annotation);
+                continue;
+            }
+            if (isMergedFieldWidget(annotation)) {
+                COSKey fieldKey = annotation.getKey();
+                annotation = splitMergedFieldWidget(annotation, cosDocument);
+                if (fieldKey == null) {
+                    annots.set(index, annotation);
+                    cosDocument.addChangedObject(Boolean.TRUE.equals(annots.isIndirect()) ? annots : original);
+                } else {
+                    replaceAnnotation(originalPages, fieldKey, annotation, cosDocument);
+                }
+            }
+            COSObject annotationCopy = copyDictionary(annotation, cosDocument);
+            annotationCopy.setKey(ASAtom.P, copy);
+            annotationCopy.removeKey(ASAtom.STRUCT_PARENT);
+            if (annotation.getKey() != null) {
+                copies.put(annotation.getKey(), annotationCopy);
+            }
+            copiedAnnots.add(annotationCopy);
+        }
+        for (COSObject annotationCopy : copies.values()) {
+            for (ASAtom link : new ASAtom[] {ASAtom.POPUP, ASAtom.PARENT, IRT}) {
+                COSObject target = annotationCopy.getKey(link);
+                COSObject copiedTarget = target == null ? null : copies.get(target.getKey());
+                if (copiedTarget != null) {
+                    annotationCopy.setKey(link, copiedTarget);
+                }
+            }
+            if (ASAtom.WIDGET.equals(annotationCopy.getNameKey(ASAtom.SUBTYPE))) {
+                COSObject field = annotationCopy.getKey(ASAtom.PARENT);
+                COSObject fieldKids = field == null ? null : field.getKey(ASAtom.KIDS);
+                if (fieldKids != null && fieldKids.getType() == COSObjType.COS_ARRAY) {
+                    fieldKids.add(annotationCopy);
+                    cosDocument.addChangedObject(field);
+                    if (Boolean.TRUE.equals(fieldKids.isIndirect())) {
+                        cosDocument.addChangedObject(fieldKids);
+                    }
+                }
+            }
+        }
+        copy.setKey(ASAtom.ANNOTS, copiedAnnots);
+    }
+
+    private static void replaceAnnotation(List<COSObject> pages, COSKey fieldKey, COSObject widget, COSDocument cosDocument) {
+        for (COSObject page : pages) {
+            COSObject annots = page.getKey(ASAtom.ANNOTS);
+            if (annots == null || annots.getType() != COSObjType.COS_ARRAY) {
+                continue;
+            }
+            for (int index = 0; index < annots.size(); index++) {
+                if (fieldKey.equals(annots.at(index).getKey())) {
+                    annots.set(index, widget);
+                    cosDocument.addChangedObject(Boolean.TRUE.equals(annots.isIndirect()) ? annots : page);
+                }
+            }
+        }
+    }
+
+    private static final Set<ASAtom> FIELD_KEYS = new HashSet<>(Arrays.asList(ASAtom.FT, ASAtom.PARENT, ASAtom.KIDS,
+        ASAtom.T, ASAtom.TU, ASAtom.TM, ASAtom.FF, ASAtom.V, ASAtom.DV, ASAtom.DA, ASAtom.Q, ASAtom.DS, ASAtom.RV,
+        ASAtom.OPT, ASAtom.TI, ASAtom.I, ASAtom.MAX_LEN, ASAtom.getASAtom("Lock"), ASAtom.SV));
+    private static final Set<ASAtom> FIELD_TRIGGERS = new HashSet<>(Arrays.asList(ASAtom.K, ASAtom.F, ASAtom.V, ASAtom.C));
+
+    /** A widget is its own field when it carries a field name or type, or has no field above it (12.7.3.1). */
+    private static boolean isMergedFieldWidget(COSObject annotation) {
+        return ASAtom.WIDGET.equals(annotation.getNameKey(ASAtom.SUBTYPE))
+            && (annotation.knownKey(ASAtom.T) || annotation.knownKey(ASAtom.FT) || !annotation.knownKey(ASAtom.PARENT));
+    }
+
+    /**
+     * Moves the widget of a field that is also its widget into a widget of its own under the field,
+     * since a field and its widget may be one dictionary only while the field has one widget
+     * (12.7.3.1). The field keeps its dictionary, so the form and the parent field still reach it.
+     */
+    private static COSObject splitMergedFieldWidget(COSObject field, COSDocument cosDocument) {
+        COSObject widget = COSIndirect.construct(COSDictionary.construct(), cosDocument);
+        for (ASAtom key : new ArrayList<>(field.getKeySet())) {
+            if (ASAtom.AA.equals(key)) {
+                splitTriggers(field, widget);
+            } else if (!FIELD_KEYS.contains(key)) {
+                widget.setKey(key, field.getKey(key));
+                field.removeKey(key);
+            }
+        }
+        widget.setKey(ASAtom.PARENT, field);
+        COSObject fieldKids = COSArray.construct();
+        fieldKids.add(widget);
+        field.setKey(ASAtom.KIDS, fieldKids);
+        cosDocument.addObject(widget);
+        cosDocument.addChangedObject(field);
+        return widget;
+    }
+
+    private static void splitTriggers(COSObject field, COSObject widget) {
+        COSObject actions = field.getKey(ASAtom.AA);
+        if (actions == null || actions.getType() != COSObjType.COS_DICT) {
+            return;
+        }
+        COSObject fieldActions = COSDictionary.construct();
+        COSObject widgetActions = COSDictionary.construct();
+        for (ASAtom trigger : actions.getKeySet()) {
+            (FIELD_TRIGGERS.contains(trigger) ? fieldActions : widgetActions).setKey(trigger, actions.getKey(trigger));
+        }
+        if (fieldActions.size() > 0) {
+            field.setKey(ASAtom.AA, fieldActions);
+        } else {
+            field.removeKey(ASAtom.AA);
+        }
+        if (widgetActions.size() > 0) {
+            widget.setKey(ASAtom.AA, widgetActions);
         }
     }
 
