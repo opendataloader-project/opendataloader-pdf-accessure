@@ -1841,10 +1841,40 @@ public class AutoTaggingProcessor {
         return true;
     }
 
+    /**
+     * Parents that may hold an Aside (ISO 32005, Table 5). Under any other parent, such as another
+     * text box or a table cell, a text box is a Div, which keeps its grouping and caption. A box with
+     * a caption on each side is a Div too, as an Aside holds at most one Caption.
+     */
+    private static final Set<String> ASIDE_PARENTS = new HashSet<>(Arrays.asList(
+        TaggedPDFConstants.DOCUMENT, TaggedPDFConstants.DOCUMENT_FRAGMENT, TaggedPDFConstants.PART,
+        TaggedPDFConstants.ART, TaggedPDFConstants.SECT, TaggedPDFConstants.DIV, TaggedPDFConstants.LBODY));
+
+    static String textBoxType(boolean isPDF2_0, String parentType, boolean captionedOnBothSides) {
+        if (!isPDF2_0) {
+            return TaggedPDFConstants.ART;
+        }
+        return ASIDE_PARENTS.contains(parentType) && !captionedOnBothSides ? TaggedPDFConstants.ASIDE : TaggedPDFConstants.DIV;
+    }
+
+    private static boolean isCaptionedOnBothSides(IObject content) {
+        boolean above = false;
+        boolean below = false;
+        for (SemanticCaption caption : captionsFor(content)) {
+            if (isCaptionFirstChild(caption.getBoundingBox(), content.getBoundingBox())) {
+                above = true;
+            } else {
+                below = true;
+            }
+        }
+        return above && below;
+    }
+
     private static void createStructElemForTextBlock(TableBorder table, COSObject parent, COSDocument cosDocument) {
-        boolean useAside = isPDF2_0 && pdf2_0Namespace != null;
-        COSObject partObject = addStructElement(parent, cosDocument, useAside ? TaggedPDFConstants.ASIDE : TaggedPDFConstants.ART, table.getPageNumber());
-        if (useAside) {
+        boolean isPDF2_0Box = isPDF2_0 && pdf2_0Namespace != null;
+        String type = textBoxType(isPDF2_0Box, parent.getNameKeyStringValue(ASAtom.S), isCaptionedOnBothSides(table));
+        COSObject partObject = addStructElement(parent, cosDocument, type, table.getPageNumber());
+        if (isPDF2_0Box) {
             partObject.setKey(ASAtom.NS, pdf2_0Namespace);
         }
         TableBorderCell cell = table.getCell(0,0);

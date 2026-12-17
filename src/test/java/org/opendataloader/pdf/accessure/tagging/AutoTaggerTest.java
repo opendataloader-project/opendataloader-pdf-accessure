@@ -309,6 +309,121 @@ class AutoTaggerTest {
         }
     }
 
+    /**
+     * A text box inside a text box is a Div: an Aside holds no Aside (ISO 32005, Table 5). The
+     * outer box under the Document stays an Aside.
+     */
+    @Test
+    void aTextBoxInsideATextBoxIsADiv() throws Exception {
+        Path source = tempDir.resolve("boxes.pdf");
+        Path tagged = tempDir.resolve("boxes-tagged.pdf");
+        String[] words = {"Language", "Korean", "English"};
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.beginText();
+                content.setFont(font, 12);
+                content.newLineAtOffset(72, 740);
+                content.showText("The body of the page comes before the box.");
+                content.endText();
+                content.addRect(60, 420, 480, 260);
+                content.stroke();
+                for (int i = 0; i < words.length; i++) {
+                    float y = 620 - 70 * i;
+                    content.addRect(80, y - 10, 440, 40);
+                    content.stroke();
+                    content.beginText();
+                    content.setFont(font, 12);
+                    content.newLineAtOffset(100, y + 5);
+                    content.showText(words[i] + " in its own box");
+                    content.endText();
+                }
+            }
+            document.save(source.toFile());
+        }
+
+        try (TaggingResult result = AutoTagger.tag(source.toString(), new Config(), 2.0F)) {
+            result.saveTo(tagged.toString());
+        }
+
+        try (PDDocument document = Loader.loadPDF(tagged.toFile())) {
+            org.apache.pdfbox.cos.COSDictionary root = document.getDocumentCatalog().getStructureTreeRoot().getCOSObject();
+            List<org.apache.pdfbox.cos.COSDictionary> asides = new ArrayList<>();
+            collect(root, "Aside", asides);
+            assertThat(asides).as("the outer box").hasSize(1);
+            List<org.apache.pdfbox.cos.COSDictionary> nested = new ArrayList<>();
+            collect(asides.get(0), "Aside", nested);
+            assertThat(nested).as("an Aside holds no Aside").isEmpty();
+            List<org.apache.pdfbox.cos.COSDictionary> divs = new ArrayList<>();
+            collect(asides.get(0), "Div", divs);
+            assertThat(divs).as("the inner boxes").hasSize(words.length);
+        }
+    }
+
+    /**
+     * A text box in a table cell is a Div, as a TD holds no Aside (ISO 32005, Table 5).
+     */
+    @Test
+    void aTextBoxInATableCellIsADiv() throws Exception {
+        Path source = tempDir.resolve("cell-box.pdf");
+        Path tagged = tempDir.resolve("cell-box-tagged.pdf");
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            float[] xs = {60, 300, 540};
+            float[] ys = {700, 560, 420};
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                for (float x : xs) {
+                    content.moveTo(x, ys[0]);
+                    content.lineTo(x, ys[2]);
+                }
+                for (float y : ys) {
+                    content.moveTo(xs[0], y);
+                    content.lineTo(xs[2], y);
+                }
+                content.stroke();
+                content.addRect(80, 590, 200, 80);
+                content.stroke();
+                String[] cells = {"Boxed note in the first cell", "Second cell", "Third cell", "Fourth cell"};
+                float[][] at = {{100, 625}, {320, 625}, {80, 485}, {320, 485}};
+                for (int i = 0; i < cells.length; i++) {
+                    content.beginText();
+                    content.setFont(font, 12);
+                    content.newLineAtOffset(at[i][0], at[i][1]);
+                    content.showText(cells[i]);
+                    content.endText();
+                }
+            }
+            document.save(source.toFile());
+        }
+
+        try (TaggingResult result = AutoTagger.tag(source.toString(), new Config(), 2.0F)) {
+            result.saveTo(tagged.toString());
+        }
+
+        try (PDDocument document = Loader.loadPDF(tagged.toFile())) {
+            org.apache.pdfbox.cos.COSDictionary root = document.getDocumentCatalog().getStructureTreeRoot().getCOSObject();
+            List<org.apache.pdfbox.cos.COSDictionary> cells = new ArrayList<>();
+            collect(root, "TD", cells);
+            collect(root, "TH", cells);
+            assertThat(cells).as("the table cells").isNotEmpty();
+            List<String> boxParents = new ArrayList<>();
+            for (String type : new String[] {"Aside", "Div"}) {
+                List<org.apache.pdfbox.cos.COSDictionary> boxes = new ArrayList<>();
+                collect(root, type, boxes);
+                for (org.apache.pdfbox.cos.COSDictionary box : boxes) {
+                    boxParents.add(((org.apache.pdfbox.cos.COSDictionary) box.getDictionaryObject(COSName.P))
+                        .getNameAsString(COSName.S) + ">" + type);
+                }
+            }
+            assertThat(boxParents).as("the box in the cell").containsAnyOf("TD>Div", "TH>Div")
+                .doesNotContain("TD>Aside", "TH>Aside");
+        }
+    }
+
     private static List<COSBase> kids(org.apache.pdfbox.cos.COSDictionary element) {
         COSBase k = element.getDictionaryObject(COSName.K);
         List<COSBase> kids = new ArrayList<>();
