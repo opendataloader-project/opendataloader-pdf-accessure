@@ -1,4 +1,4 @@
-<!--
+<img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/59f03cd4-30a1-4eeb-92a6-5c0b2095539f" /><!--
 AI-AGENT-SUMMARY
 name: OpenDataLoader PDF Accessure (short name: Accessure)
 repository: opendataloader-project/opendataloader-pdf-accessure
@@ -35,9 +35,9 @@ PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PD
 
 [Website](https://opendataloader.org/accessure?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Quick Start](#quick-start) · [Talk to Us](mailto:open.dataloader@hancom.com) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
 
-<!-- demonstration video (untagged PDF → auto-tag → validate → PDF/UA) -->
-https://github.com/user-attachments/assets/a3bb7abf-7aef-43b9-87b8-cad43320fbbf
-
+<!-- demonstration gif (untagged PDF → auto-tag → validate → PDF/UA) -->
+<img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/ef7730fe-61b2-4fa7-aa70-f98fd4a499ff" />
+<sub>This video shows OpenDataLoader PDF Accessure Enterprise features.</sub>
 
 
 ## What is OpenDataLoader PDF Accessure?
