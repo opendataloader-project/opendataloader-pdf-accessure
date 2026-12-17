@@ -37,7 +37,7 @@ PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PD
 
 <!-- demonstration gif (untagged PDF → auto-tag → validate → PDF/UA) -->
 <img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/ef7730fe-61b2-4fa7-aa70-f98fd4a499ff" />
-<sub>This video shows OpenDataLoader PDF Accessure Enterprise features.</sub>
+</br><sub>This video shows OpenDataLoader PDF Accessure Enterprise features.</sub>
 
 
 ## What is OpenDataLoader PDF Accessure?
