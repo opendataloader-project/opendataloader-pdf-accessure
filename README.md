@@ -1,4 +1,4 @@
-<!--
+<img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/59f03cd4-30a1-4eeb-92a6-5c0b2095539f" /><!--
 AI-AGENT-SUMMARY
 name: OpenDataLoader PDF Accessure (short name: Accessure)
 repository: opendataloader-project/opendataloader-pdf-accessure
@@ -33,9 +33,12 @@ PDF accessibility, now open source. Accessure turns untagged PDFs into Tagged PD
 [![Java](https://img.shields.io/badge/Java-11%2B-blue.svg)](#quick-start)
 ![Regulations](https://img.shields.io/badge/Regulations-EAA%20·%20ADA%20·%20Section%20508-informational.svg)
 
-[Website](https://opendataloader.org/accessibility?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Quick Start](#quick-start) · [Talk to Us](mailto:open.dataloader@hancom.com) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
+[Website](https://opendataloader.org/accessure?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Quick Start](#quick-start) · [Talk to Us](mailto:open.dataloader@hancom.com) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
 
-<!-- TODO: demo video (untagged PDF → auto-tag → validate → PDF/UA) -->
+<!-- demonstration gif (untagged PDF → auto-tag → validate → PDF/UA) -->
+<img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/ef7730fe-61b2-4fa7-aa70-f98fd4a499ff" />
+<sub>This video shows OpenDataLoader PDF Accessure Enterprise features.</sub>
+
 
 ## What is OpenDataLoader PDF Accessure?
 
@@ -370,4 +373,4 @@ For information on third-party libraries and components, see:
 
 ---
 
-[Website](https://opendataloader.org/accessibility?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Talk to Us](mailto:open.dataloader@hancom.com) · [Issues](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues) · [Discussions](https://github.com/opendataloader-project/opendataloader-pdf-accessure/discussions) · [Security](.github/SECURITY.md) · [License](LICENSE) · [Third-party notices](NOTICE) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
+[Website](https://opendataloader.org/accessure?utm_source=github&utm_medium=readme&utm_campaign=opendataloader-pdf-accessure) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Talk to Us](mailto:open.dataloader@hancom.com) · [Issues](https://github.com/opendataloader-project/opendataloader-pdf-accessure/issues) · [Discussions](https://github.com/opendataloader-project/opendataloader-pdf-accessure/discussions) · [Security](.github/SECURITY.md) · [License](LICENSE) · [Third-party notices](NOTICE) · [OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf)
