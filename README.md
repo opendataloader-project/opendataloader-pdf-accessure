@@ -1,4 +1,4 @@
-<img width="800" height="450" alt="accessure_demo_800px_10fps" src="https://github.com/user-attachments/assets/59f03cd4-30a1-4eeb-92a6-5c0b2095539f" /><!--
+<!--
 AI-AGENT-SUMMARY
 name: OpenDataLoader PDF Accessure (short name: Accessure)
 repository: opendataloader-project/opendataloader-pdf-accessure
