@@ -75,6 +75,9 @@ public class AutoTaggingProcessor {
     private static final ASAtom IRT = ASAtom.getASAtom("IRT");
 
     private static final Map<OperatorStreamKey, Map<Integer, Set<StreamInfo>>> operatorIndexesToStreamInfosMap = new LinkedHashMap<>();
+    // Original pieces may no longer be in the operator map after merging, but still need its final MCID.
+    private static final Map<StreamInfo, StreamInfo> mergedStreamInfoOwners = new IdentityHashMap<>();
+    private static final Map<TextChunk, Map<StreamInfo, List<StreamInfo>>> splitTextInfos = new IdentityHashMap<>();
     private static final Map<OperatorStreamKey, List<COSObject>> structParents = new LinkedHashMap<>();
     private static final Map<OperatorStreamKey, Integer> structParentsIntegers = new LinkedHashMap<>();
     /**
@@ -141,6 +144,8 @@ public class AutoTaggingProcessor {
      */
     public static synchronized void tagDocument(PDDocument document, List<List<IObject>> contents, Float pdfVersion) throws IOException {
         operatorIndexesToStreamInfosMap.clear();
+        mergedStreamInfoOwners.clear();
+        splitTextInfos.clear();
         structParents.clear();
         structParentsIntegers.clear();
         sharedForms.clear();
@@ -166,12 +171,15 @@ public class AutoTaggingProcessor {
         splitRepeatedPages(document, cosDocument);
         COSObject structTreeRoot = createStructTreeRoot(catalog, cosDocument, document);
         createStructureTreeElements(document, contents, structTreeRoot, cosDocument);
+        syncMergedStreamInfoMcids();
         // Giving up a form's structure can remove elements it left empty: a shared form here,
         // and a form whose rewrite carries no MCID while the pages are rewritten. The ID tree and
         // the structure destinations read the elements, so they are built after both.
         demoteSharedForms(document);
         mergeAdjacentTextShows(document);
         updatePages(document, cosDocument);
+        syncMergedStreamInfoMcids();
+        restoreSplitTextInfos();
         restoreFirstElements(document, structTreeRoot);
         createIDTree(structTreeRoot, cosDocument, idToStructElement);
         if (isPDF2_0) {
@@ -179,6 +187,8 @@ public class AutoTaggingProcessor {
         }
         createParentTree(cosDocument, structTreeRoot);
         cosDocument.getTrailer().removeKey(ASAtom.ENCRYPT);
+        mergedStreamInfoOwners.clear();
+        splitTextInfos.clear();
     }
 
     /**
@@ -604,7 +614,14 @@ public class AutoTaggingProcessor {
         }
         List<COSObject> parents = structParents.remove(key);
         structParentsIntegers.remove(key);
-        operatorIndexesToStreamInfosMap.remove(key);
+        Map<Integer, Set<StreamInfo>> removed = operatorIndexesToStreamInfosMap.remove(key);
+        if (removed != null) {
+            for (Set<StreamInfo> infos : removed.values()) {
+                for (StreamInfo info : infos) {
+                    info.setMcid(null);
+                }
+            }
+        }
         if (parents == null) {
             return;
         }
@@ -2459,6 +2476,7 @@ public class AutoTaggingProcessor {
                 }
                 TextChunk textChunkPart = glyphsWithin(textChunk, currentRightX, boundingBox.getLeftX());
                 if (textChunkPart != null) {
+                    rememberSplitTextInfos(textChunk, textChunkPart);
                     streamInfos.addAll(textChunkPart.getStreamInfos());
                 }
                 addMcidChildren(streamInfos, textChunk.getPageNumber(), cosObject);
@@ -2469,6 +2487,7 @@ public class AutoTaggingProcessor {
             TextChunk textChunkPart = glyphsWithin(textChunk,
                 Math.max(boundingBox.getLeftX(), currentRightX), boundingBox.getRightX());
             if (textChunkPart != null) {
+                rememberSplitTextInfos(textChunk, textChunkPart);
                 streamInfos.addAll(textChunkPart.getStreamInfos());
             }
             currentRightX = Math.max(currentRightX, boundingBox.getRightX());
@@ -2476,6 +2495,7 @@ public class AutoTaggingProcessor {
         }
         TextChunk textChunkPart = glyphsWithin(textChunk, currentRightX, Double.MAX_VALUE);
         if (textChunkPart != null) {
+            rememberSplitTextInfos(textChunk, textChunkPart);
             createAnnotationStructElem(StaticResources.getDocument().getDocument(), cosObject,
                 currentBBoxToAnnotation.getValue(), streamInfos, textChunk.getPageNumber());
             annotationBBoxesMap.remove(currentBBoxToAnnotation.getKey());
@@ -2484,6 +2504,53 @@ public class AutoTaggingProcessor {
             currentBBoxToAnnotation = null;
         }
         return currentBBoxToAnnotation;
+    }
+
+    private static void rememberSplitTextInfos(TextChunk original, TextChunk part) {
+        if (original == part) {
+            return;
+        }
+        Map<StreamInfo, List<StreamInfo>> pieces =
+            splitTextInfos.computeIfAbsent(original, key -> new IdentityHashMap<>());
+        int originalIndex = 0;
+        for (StreamInfo info : part.getStreamInfos()) {
+            boolean matched = false;
+            while (originalIndex < original.getStreamInfos().size()) {
+                StreamInfo source = original.getStreamInfos().get(originalIndex++);
+                if (source.getOperatorIndex() == info.getOperatorIndex()
+                    && Objects.equals(source.getXObjectName(), info.getXObjectName())
+                    && Objects.equals(source.getXImageObjectKey(), info.getXImageObjectKey())
+                    && source.getStartIndex() <= info.getStartIndex()
+                    && source.getEndIndex() >= info.getEndIndex()) {
+                    StreamInfo piece = new StreamInfo(info);
+                    rememberMergedStreamInfo(info, piece);
+                    pieces.computeIfAbsent(source, key -> new ArrayList<>()).add(piece);
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                throw new IllegalStateException("Split text stream info does not match the original chunk");
+            }
+        }
+    }
+
+    private static void restoreSplitTextInfos() {
+        for (Map.Entry<TextChunk, Map<StreamInfo, List<StreamInfo>>> entry : splitTextInfos.entrySet()) {
+            List<StreamInfo> infos = entry.getKey().getStreamInfos();
+            List<StreamInfo> restored = new ArrayList<>();
+            for (StreamInfo info : infos) {
+                List<StreamInfo> pieces = entry.getValue().get(info);
+                if (pieces == null) {
+                    restored.add(info);
+                } else {
+                    pieces.sort(Comparator.comparingInt(StreamInfo::getStartIndex));
+                    restored.addAll(pieces);
+                }
+            }
+            infos.clear();
+            infos.addAll(restored);
+        }
     }
 
     /**
@@ -2963,6 +3030,7 @@ public class AutoTaggingProcessor {
             }
         }
         piece.setMcid(first.getMcid());
+        rememberMergedStreamInfo(first, piece);
         return true;
     }
 
@@ -2996,12 +3064,36 @@ public class AutoTaggingProcessor {
             if (previousInfo.getOperatorIndex() == currentStreamInfo.getOperatorIndex() &&
                 previousInfo.getEndIndex() <= currentStreamInfo.getStartIndex()) {
                 previousInfo.setEndIndex(currentStreamInfo.getEndIndex());
+                rememberMergedStreamInfo(previousInfo, currentStreamInfo);
             } else {
                 streamInfoList.add(currentStreamInfo);
                 previousInfo = currentStreamInfo;
             }
         }
         return streamInfoList;
+    }
+
+    private static void rememberMergedStreamInfo(StreamInfo owner, StreamInfo merged) {
+        StreamInfo ownerRoot = streamInfoOwner(owner);
+        StreamInfo mergedRoot = streamInfoOwner(merged);
+        if (ownerRoot != mergedRoot) {
+            mergedStreamInfoOwners.put(mergedRoot, ownerRoot);
+        }
+    }
+
+    private static StreamInfo streamInfoOwner(StreamInfo info) {
+        StreamInfo owner = mergedStreamInfoOwners.get(info);
+        while (owner != null) {
+            info = owner;
+            owner = mergedStreamInfoOwners.get(info);
+        }
+        return info;
+    }
+
+    private static void syncMergedStreamInfoMcids() {
+        for (StreamInfo info : mergedStreamInfoOwners.keySet()) {
+            info.setMcid(streamInfoOwner(info).getMcid());
+        }
     }
 
     public static Map<OperatorStreamKey, Integer> getStructParentsIntegers() {
