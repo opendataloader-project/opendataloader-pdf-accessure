@@ -57,6 +57,9 @@ public final class AutoTagger {
      * <p>An extraction with hybrid timings or element metadata is taken for a hybrid extraction of
      * core, and is prepared for tagging first: text drawn as outlines gets its paths, and OCR text
      * that the page does not draw gets an invisible copy in the content stream.
+     *
+     * <p>Text chunk stream infos are updated with their tagged MCIDs. A chunk that crosses a link
+     * boundary can have its stream infos replaced by separate ranges, each with its own MCID.
      */
     public static TaggingResult tag(ExtractionResult extraction, Float pdfVersion) throws IOException {
         return new TaggingResult(org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tag(extraction,
