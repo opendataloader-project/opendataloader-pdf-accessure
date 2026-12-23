@@ -198,12 +198,14 @@ It takes the options of the core CLI. Without arguments, it lists them. Two opti
 
 | Option | Output |
 |:--|:--|
-| `--format tagged-pdf` | `<name>_tagged.pdf`, tagged by the engine of this library |
+| `--format tagged-pdf` | `<name>_tagged.pdf`, tagged by the engine of this library. Not for an encrypted PDF |
 | `--formatted-html` | `<name>.html` as formatted HTML: each element at its place on the page, with the font size, weight, style and color of its text. Implies `--format html` |
 
 ```bash
 java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf,markdown --formatted-html -o out document.pdf
 ```
+
+An encrypted PDF cannot be tagged, even with the correct `--password`. This includes a PDF that opens without a password but restricts permissions, for example editing. The CLI names the file and ends with exit code 1. It still writes the other formats that `--format` names, for example the JSON of `--format tagged-pdf,json`.
 
 A folder converts each `.pdf` file in it and in its subfolders. The output goes into the `-o` folder, without the subfolders of the input; without `-o`, next to each input file.
 
@@ -212,7 +214,7 @@ With `-o`, two files with the same name in different folders would write the sam
 | Exit code | When |
 |:--|:--|
 | 0 | Each file converted, or no arguments |
-| 1 | A file failed: not found, not a `.pdf` file, a wrong password, or an error in the conversion |
+| 1 | A file failed: not found, not a `.pdf` file, a wrong password, an encrypted PDF with `--format tagged-pdf`, or an error in the conversion |
 | 2 | An option is wrong, or two files would write the same output file |
 | 3 | The temporary folder cannot be written |
 

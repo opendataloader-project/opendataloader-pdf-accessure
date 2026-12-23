@@ -45,7 +45,8 @@ public final class AccessureOptions {
         "Write the HTML output as formatted HTML: each element at its position on the page, "
             + "with the font size, weight, style and color of its text. Implies --format html.";
     private static final String TAGGED_PDF_DESC =
-        " Also tagged-pdf: <name>_tagged.pdf, the PDF with a structure tree.";
+        " Also tagged-pdf: <name>_tagged.pdf, the PDF with a structure tree. "
+            + "An encrypted PDF cannot be tagged, even with its password.";
     /** The {@code --to-stdout} option of core. */
     private static final String TO_STDOUT_LONG_OPTION = "to-stdout";
     private static final String STDOUT_DESC =
