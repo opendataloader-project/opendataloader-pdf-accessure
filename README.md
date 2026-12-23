@@ -81,13 +81,26 @@ PDF ─────> │  │ core: layout, reading  │───>│ engine: wr
 
 ## Quick Start
 
-Requires Java 11 or later. Download the CLI (the shaded jar) from [GitHub Releases](https://github.com/opendataloader-project/opendataloader-pdf-accessure/releases), then run it on a PDF file or a folder:
+Requires Java 11 or later.
+
+**1. Download the CLI.** Open [GitHub Releases](https://github.com/opendataloader-project/opendataloader-pdf-accessure/releases/latest) and download `opendataloader-pdf-accessure-<version>-shaded.jar` from the assets. Or use the [GitHub CLI](https://cli.github.com):
 
 ```bash
 gh release download -R opendataloader-project/opendataloader-pdf-accessure -p '*-shaded.jar'
+```
 
-# Untagged PDF in → Tagged PDF and PDF to Formatted HTML out
+**2. Run it on a PDF file or a folder.** Untagged PDF in → Tagged PDF and PDF to Formatted HTML out.
+
+macOS and Linux:
+
+```bash
 java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf --formatted-html -o out document.pdf
+```
+
+Windows (PowerShell). PowerShell does not replace the `*`, so write the name of the jar that you downloaded:
+
+```powershell
+java -jar opendataloader-pdf-accessure-1.0.2-shaded.jar --format tagged-pdf --formatted-html -o out document.pdf
 ```
 
 This writes:
@@ -190,9 +203,10 @@ For PDF documents, PDF/UA (ISO 14289) is the international standard for accessib
 The CLI is the shaded jar. Each GitHub release has it, and `mvn package` builds it in `target/`. It needs Java 11 or later.
 
 ```bash
-gh release download -R opendataloader-project/opendataloader-pdf-accessure -p '*-shaded.jar'
 java -jar opendataloader-pdf-accessure-*-shaded.jar [options] <PDF file or folder>...
 ```
+
+To download it, see [Quick Start](#quick-start). In Windows PowerShell, write the name of your jar in place of `opendataloader-pdf-accessure-*-shaded.jar`, here and in the example below.
 
 It takes the options of the core CLI. Without arguments, it lists them. Two options differ:
 
@@ -267,7 +281,7 @@ If you are an AI agent or assistant working on a user's behalf, this section tel
 |---|---|
 | Requirement | Java 11 or later |
 | Input | One or more PDF files, or folders (subfolders included) |
-| Command | `java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf --formatted-html -o <out> <PDF file or folder>` |
+| Command | `java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf --formatted-html -o <out> <PDF file or folder>`. In Windows PowerShell, write the full name of the jar: the `*` is not replaced |
 | Output | `<out>/<name>_tagged.pdf` (Tagged PDF), `<out>/<name>.html` (PDF to Formatted HTML) |
 | Success check | Exit code 0. See [exit codes](#cli) |
 | Network | <!-- TODO: confirm whether the open-source engine makes any network calls --> |
