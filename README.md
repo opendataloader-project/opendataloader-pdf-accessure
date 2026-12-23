@@ -100,7 +100,7 @@ java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf --format
 Windows (PowerShell). PowerShell does not replace the `*`, so write the name of the jar that you downloaded:
 
 ```powershell
-java -jar opendataloader-pdf-accessure-1.0.2-shaded.jar --format tagged-pdf --formatted-html -o out document.pdf
+java -jar opendataloader-pdf-accessure-1.0.3-shaded.jar --format tagged-pdf --formatted-html -o out document.pdf
 ```
 
 This writes:
