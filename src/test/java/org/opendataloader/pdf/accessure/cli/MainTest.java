@@ -146,6 +146,53 @@ class MainTest {
     }
 
     @Test
+    void withoutAnOutputFolderTheOutputsAreNextToEachFileOfAFolder() throws IOException {
+        Path folder = Files.createDirectories(tempDir.resolve("in"));
+        Path subfolder = Files.createDirectories(folder.resolve("sub"));
+        Files.copy(Path.of(TestPdfs.LOREM), folder.resolve("top.pdf"));
+        Files.copy(Path.of(TestPdfs.LOREM), subfolder.resolve("nested.pdf"));
+
+        int exitCode = Main.run(new String[] {"-f", "markdown,tagged-pdf", "--formatted-html", "--quiet",
+            folder.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(files(folder)).containsExactly("sub", "top.html", "top.md", "top.pdf", "top_tagged.pdf");
+        assertThat(files(subfolder)).containsExactly("nested.html", "nested.md", "nested.pdf", "nested_tagged.pdf");
+    }
+
+    @Test
+    void withoutAnOutputFolderFilesOfOneNameInTwoFoldersKeepTheirOwnOutputs() throws IOException {
+        Path first = Files.createDirectories(tempDir.resolve("first"));
+        Path second = Files.createDirectories(tempDir.resolve("second"));
+        Files.copy(Path.of(TestPdfs.LOREM), first.resolve("same.pdf"));
+        Files.copy(Path.of(TestPdfs.LOREM), second.resolve("same.pdf"));
+
+        int exitCode = Main.run(new String[] {"-f", "tagged-pdf", "--quiet",
+            first.resolve("same.pdf").toString(), second.resolve("same.pdf").toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(files(first)).containsExactly("same.pdf", "same_tagged.pdf");
+        assertThat(files(second)).containsExactly("same.pdf", "same_tagged.pdf");
+    }
+
+    @Test
+    void theOutputFolderTakesTheOutputsOfSubfoldersToo() throws IOException {
+        Path folder = Files.createDirectories(tempDir.resolve("in"));
+        Path subfolder = Files.createDirectories(folder.resolve("sub"));
+        Files.copy(Path.of(TestPdfs.LOREM), folder.resolve("top.pdf"));
+        Files.copy(Path.of(TestPdfs.LOREM), subfolder.resolve("nested.pdf"));
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"--output-dir", output.toString(), "-f", "tagged-pdf", "--quiet",
+            folder.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(files(output)).containsExactly("nested_tagged.pdf", "top_tagged.pdf");
+        assertThat(files(folder)).containsExactly("sub", "top.pdf");
+        assertThat(files(subfolder)).containsExactly("nested.pdf");
+    }
+
+    @Test
     void theExitCodesAreThoseOfTheCoreCli() throws IOException {
         Path text = Files.writeString(tempDir.resolve("notes.txt"), "not a PDF");
 
@@ -169,7 +216,11 @@ class MainTest {
     }
 
     private List<String> files() throws IOException {
-        try (Stream<Path> list = Files.list(tempDir)) {
+        return files(tempDir);
+    }
+
+    private static List<String> files(Path folder) throws IOException {
+        try (Stream<Path> list = Files.list(folder)) {
             return list.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList());
         }
     }

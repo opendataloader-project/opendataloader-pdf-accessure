@@ -45,7 +45,8 @@ import java.util.logging.Logger;
  * The command line of this library. It takes the options of the opendataloader-pdf CLI and
  * {@code --formatted-html}, and processes files and folders as that CLI does: the messages and
  * exit codes are the same. Each file is extracted once, and its outputs are written by
- * {@link AccessureOutputWriter}.
+ * {@link AccessureOutputWriter}. Without {@code --output-dir}, they go next to that file, where
+ * that CLI writes the outputs of all files to the folder of the first argument.
  *
  * <p>Exit codes: 0 when every file succeeded, 1 when a file failed, 2 for an invalid command
  * line, 3 when the environment is not usable (the temporary directory cannot be written).
@@ -80,10 +81,13 @@ public final class Main {
 
     private final Config config;
     private final AccessureConfig accessureConfig;
+    /** True without {@code --output-dir}: the outputs of each file go into the folder of that file. */
+    private final boolean outputNextToInput;
 
-    private Main(Config config, AccessureConfig accessureConfig) {
+    private Main(Config config, AccessureConfig accessureConfig, boolean outputNextToInput) {
         this.config = config;
         this.accessureConfig = accessureConfig;
+        this.outputNextToInput = outputNextToInput;
     }
 
     public static void main(String[] args) {
@@ -104,7 +108,8 @@ public final class Main {
                 return 0;
             }
             main = new Main(AccessureOptions.createCoreConfigFromCommandLine(commandLine),
-                AccessureOptions.createConfigFromCommandLine(commandLine));
+                AccessureOptions.createConfigFromCommandLine(commandLine),
+                !commandLine.hasOption(CLIOptions.FOLDER_OPTION));
         } catch (ParseException | IllegalArgumentException exception) {
             System.out.println(exception.getMessage());
             printHelp(options);
@@ -200,7 +205,7 @@ public final class Main {
             return true;
         }
         try {
-            convert(file.getAbsolutePath());
+            convert(file.getAbsoluteFile());
             return true;
         } catch (InvalidPdfFileException invalid) {
             if (source == InputSource.CLI_ARGUMENT) {
@@ -229,7 +234,12 @@ public final class Main {
         }
     }
 
-    private void convert(String pdfPath) throws IOException {
+    private void convert(File pdf) throws IOException {
+        if (outputNextToInput) {
+            // The config of core has one output folder for the whole run: that of the first argument.
+            config.setOutputFolder(pdf.getParent());
+        }
+        String pdfPath = pdf.getPath();
         try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, config)) {
             AccessureOutputWriter.writeOutputs(pdfPath, extraction, config, accessureConfig);
         }
