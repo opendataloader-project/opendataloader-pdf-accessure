@@ -21,6 +21,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.opendataloader.pdf.accessure.TestPdfs;
 import org.opendataloader.pdf.accessure.api.AccessureConfig;
 import org.opendataloader.pdf.api.Config;
@@ -146,6 +148,107 @@ class MainTest {
     }
 
     @Test
+    void withoutAnOutputFolderTheOutputsOfAFolderGoNextToEachFile() throws IOException {
+        Path folder = tempDir.resolve("in");
+        copy(TestPdfs.LOREM, folder.resolve("doc.pdf"));
+        copy(TestPdfs.HELVETICA_HEADING, folder.resolve("sub/doc.pdf"));
+
+        int exitCode = Main.run(new String[] {"-f", "text,tagged-pdf", "--formatted-html", "--quiet",
+            folder.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(filesUnder(folder)).containsExactly("doc.html", "doc.pdf", "doc.txt", "doc_tagged.pdf",
+            "sub/doc.html", "sub/doc.pdf", "sub/doc.txt", "sub/doc_tagged.pdf");
+        assertThat(Files.readString(folder.resolve("doc.txt"))).contains("Lorem ipsum");
+        assertThat(Files.readString(folder.resolve("sub/doc.txt"))).doesNotContain("Lorem ipsum");
+    }
+
+    @Test
+    void withoutAnOutputFolderTheOutputsOfSeveralFilesGoNextToEachFile() throws IOException {
+        Path first = copy(TestPdfs.LOREM, tempDir.resolve("a/doc.pdf"));
+        Path second = copy(TestPdfs.HELVETICA_HEADING, tempDir.resolve("b/doc.pdf"));
+
+        int exitCode = Main.run(new String[] {"-f", "tagged-pdf", "--quiet", first.toString(), second.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(filesUnder(tempDir)).containsExactly("a/doc.pdf", "a/doc_tagged.pdf", "b/doc.pdf",
+            "b/doc_tagged.pdf");
+    }
+
+    @Test
+    void twoFilesOfOneNameInOneOutputFolderStopTheRunBeforeAnyOutput() throws IOException {
+        Path folder = tempDir.resolve("in");
+        Path first = copy(TestPdfs.LOREM, folder.resolve("a/doc.pdf"));
+        Path second = copy(TestPdfs.HELVETICA_HEADING, folder.resolve("b/doc.pdf"));
+        copy(TestPdfs.LOREM, folder.resolve("other.pdf"));
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "-f", "tagged-pdf", "--quiet",
+            folder.toString()});
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("Error: Output filename collision for")
+            .contains("'" + first + "'").contains("'" + second + "'").doesNotContain("Processed");
+        assertThat(output).doesNotExist();
+    }
+
+    /** One file on the default volumes of Windows or macOS: case, sharp s, and composed or decomposed letters. */
+    @ParameterizedTest
+    @CsvSource({"report.pdf, REPORT.PDF", "stra\u00DFe.pdf, STRASSE.pdf", "\u1E9E.pdf, ss.pdf",
+        "\uAC00.pdf, \u1100\u1161.pdf"})
+    void namesThatAVolumeMayHoldAsOneFileAreOneName(String firstName, String secondName) throws IOException {
+        Path first = copy(TestPdfs.LOREM, tempDir.resolve("a").resolve(firstName));
+        Path second = copy(TestPdfs.HELVETICA_HEADING, tempDir.resolve("b").resolve(secondName));
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "-f", "tagged-pdf", "--quiet",
+            first.toString(), second.toString()});
+
+        assertThat(exitCode).isEqualTo(2);
+        assertThat(output).doesNotExist();
+    }
+
+    @Test
+    void oneFileGivenTwiceIsConverted() throws IOException {
+        Path folder = tempDir.resolve("in");
+        Path file = copy(TestPdfs.LOREM, folder.resolve("doc.pdf"));
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "-f", "tagged-pdf", "--quiet",
+            folder.toString(), file.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(filesUnder(output)).containsExactly("doc_tagged.pdf");
+    }
+
+    @Test
+    void aFileThatIsNotAPdfTakesNoOutputName() throws IOException {
+        Path folder = tempDir.resolve("in");
+        copy(TestPdfs.LOREM, folder.resolve("doc.pdf"));
+        Files.writeString(Files.createDirectories(folder.resolve("sub")).resolve("doc.pdf"), "not a PDF");
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "-f", "tagged-pdf", "--quiet",
+            folder.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(filesUnder(output)).containsExactly("doc_tagged.pdf");
+    }
+
+    @Test
+    void stdoutTakesFilesOfOneName() throws IOException {
+        Path first = copy(TestPdfs.LOREM, tempDir.resolve("a/doc.pdf"));
+        Path second = copy(TestPdfs.HELVETICA_HEADING, tempDir.resolve("b/doc.pdf"));
+
+        int exitCode = Main.run(new String[] {"-o", tempDir.toString(), "-f", "text", "--to-stdout", "--quiet",
+            first.toString(), second.toString()});
+
+        assertThat(exitCode).isZero();
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("Lorem ipsum");
+        assertThat(filesUnder(tempDir)).containsExactly("a/doc.pdf", "b/doc.pdf");
+    }
+
+    @Test
     void theExitCodesAreThoseOfTheCoreCli() throws IOException {
         Path text = Files.writeString(tempDir.resolve("notes.txt"), "not a PDF");
 
@@ -171,6 +274,20 @@ class MainTest {
     private List<String> files() throws IOException {
         try (Stream<Path> list = Files.list(tempDir)) {
             return list.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList());
+        }
+    }
+
+    private static Path copy(String pdf, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        return Files.copy(Path.of(pdf), target);
+    }
+
+    /** The files in {@code folder} and in its subfolders, relative to it, with {@code /} between the names. */
+    private static List<String> filesUnder(Path folder) throws IOException {
+        try (Stream<Path> walk = Files.walk(folder)) {
+            return walk.filter(Files::isRegularFile)
+                .map(path -> folder.relativize(path).toString().replace('\\', '/'))
+                .sorted().collect(Collectors.toList());
         }
     }
 }

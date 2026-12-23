@@ -10,7 +10,7 @@ interfaces: CLI (shaded jar from GitHub Releases), Java library (org.opendataloa
 input: PDF files or folders of PDF files
 output-open-source: Tagged PDF (<name>_tagged.pdf), PDF to Formatted HTML (<name>.html)
 output-enterprise: PDF/UA-1, PDF/UA-2
-cli-exit-codes: 0 success, 1 file failed, 2 wrong option, 3 temporary folder not writable
+cli-exit-codes: 0 success, 1 file failed, 2 wrong option or two files with the same output name, 3 temporary folder not writable
 open-source-scope: structure analysis, auto-tagging, PDF to Formatted HTML
 enterprise-scope: Hancom Semantix Engine, veraPDF-based validation, remediation tool, PDF/UA-1 and PDF/UA-2 export, self-hosted deployment
 standards: Well-Tagged PDF (PDF Association), PDF/UA (ISO 14289), veraPDF validation
@@ -207,11 +207,13 @@ java -jar opendataloader-pdf-accessure-*-shaded.jar --format tagged-pdf,markdown
 
 A folder converts each `.pdf` file in it and in its subfolders. The output goes into the `-o` folder, without the subfolders of the input; without `-o`, next to each input file.
 
+With `-o`, two files with the same name in different folders would write the same output file. The CLI then names both files, converts nothing, and ends with exit code 2. Names that differ only in case count as the same. To convert both files, run the CLI without `-o`, or once for each folder with a different `-o` folder.
+
 | Exit code | When |
 |:--|:--|
 | 0 | Each file converted, or no arguments |
 | 1 | A file failed: not found, not a `.pdf` file, a wrong password, or an error in the conversion |
-| 2 | An option is wrong |
+| 2 | An option is wrong, or two files would write the same output file |
 | 3 | The temporary folder cannot be written |
 
 The `META-INF/LICENSE` and `META-INF/NOTICE` of the jar are those of this library. `META-INF/THIRD_PARTY/` has the licenses and notices of core and of the other third-party components: the `THIRD_PARTY/` folder of this repository.
