@@ -1,0 +1,9 @@
+{
+  "interface": 1,
+  "harness": "minimal",
+  "commands": {
+    "build": ["mvn", "-B", "-q", "-DskipTests", "package"],
+    "test": ["mvn", "-B", "clean", "verify"],
+    "case": ["mvn", "-B", "test", "-Dtest={test}"]
+  }
+}
