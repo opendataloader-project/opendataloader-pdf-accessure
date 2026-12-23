@@ -30,13 +30,22 @@ import org.opendataloader.pdf.exceptions.InvalidPdfFileException;
 import org.opendataloader.pdf.exceptions.TempDirectoryNotWritableException;
 import org.opendataloader.pdf.processors.DocumentProcessor;
 import org.opendataloader.pdf.processors.ExtractionResult;
+import org.opendataloader.pdf.utils.FileUtils;
 import org.opendataloader.pdf.utils.SanitizationRuleException;
 import org.verapdf.exceptions.InvalidPasswordException;
 import org.verapdf.wcag.algorithms.semanticalgorithms.containers.StaticContainers;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.Normalizer;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -47,14 +56,22 @@ import java.util.logging.Logger;
  * exit codes are the same. Each file is extracted once, and its outputs are written by
  * {@link AccessureOutputWriter}.
  *
+ * <p>The outputs of all files go into the {@code -o} folder; without {@code -o}, those of each
+ * file go next to it. When two files would write the same output, the run stops before any file
+ * is converted.
+ *
  * <p>Exit codes: 0 when every file succeeded, 1 when a file failed, 2 for an invalid command
- * line, 3 when the environment is not usable (the temporary directory cannot be written).
+ * line or two files with the same output, 3 when the environment is not usable (the temporary
+ * directory cannot be written).
  */
 public final class Main {
 
     private static final Logger LOGGER = Logger.getLogger(Main.class.getCanonicalName());
 
     private static final String HELP = "[options] <INPUT FILE OR FOLDER>...\n Options:";
+
+    /** Core looks for the PDF header in this many bytes. */
+    private static final int PDF_HEADER_SCAN_BYTES = 1024;
 
     private enum InputSource { CLI_ARGUMENT, DIRECTORY_CHILD }
 
@@ -80,10 +97,13 @@ public final class Main {
 
     private final Config config;
     private final AccessureConfig accessureConfig;
+    /** Whether all outputs go into the one folder of {@code -o}, and not next to each file. */
+    private final boolean oneOutputFolder;
 
-    private Main(Config config, AccessureConfig accessureConfig) {
+    private Main(Config config, AccessureConfig accessureConfig, boolean oneOutputFolder) {
         this.config = config;
         this.accessureConfig = accessureConfig;
+        this.oneOutputFolder = oneOutputFolder;
     }
 
     public static void main(String[] args) {
@@ -104,10 +124,14 @@ public final class Main {
                 return 0;
             }
             main = new Main(AccessureOptions.createCoreConfigFromCommandLine(commandLine),
-                AccessureOptions.createConfigFromCommandLine(commandLine));
+                AccessureOptions.createConfigFromCommandLine(commandLine),
+                commandLine.hasOption(CLIOptions.FOLDER_OPTION));
         } catch (ParseException | IllegalArgumentException exception) {
             System.out.println(exception.getMessage());
             printHelp(options);
+            return 2;
+        }
+        if (main.reportOutputCollision(commandLine.getArgs())) {
             return 2;
         }
         configureLogging(commandLine.hasOption(CLIOptions.QUIET_OPTION) || commandLine.hasOption("quiet"));
@@ -128,6 +152,79 @@ public final class Main {
             handler.setLevel(Level.OFF);
         }
         LOGGER.setLevel(Level.OFF);
+    }
+
+    /** True when two files would write the same output: the later one would replace that of the earlier one. */
+    private boolean reportOutputCollision(String[] paths) {
+        if (config.isOutputStdout()) {
+            return false;
+        }
+        Map<String, File> filesByOutput = new HashMap<>();
+        for (String path : paths) {
+            if (reportOutputCollision(new File(path), filesByOutput)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean reportOutputCollision(File file, Map<String, File> filesByOutput) {
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (reportOutputCollision(child, filesByOutput)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!isPdfFile(file) || !hasPdfHeader(file)) {
+            return false;
+        }
+        File previous = filesByOutput.putIfAbsent(outputKey(file), file);
+        if (previous == null || isSameFile(previous, file)) {
+            return false;
+        }
+        System.out.println("Error: Output filename collision for '" + previous.getPath() + "' and '"
+            + file.getPath() + "'. Both inputs would use the same output basename in the output directory.");
+        return true;
+    }
+
+    /**
+     * Equal for two files whose outputs have the same path. The default volumes of Windows and macOS hold one file
+     * for names that differ only in case, and those of macOS also for composed and decomposed letters.
+     */
+    private String outputKey(File file) {
+        String baseName = Normalizer.normalize(FileUtils.getOutputBaseName(file.getName()), Normalizer.Form.NFC);
+        // Uppercase turns the sharp s into SS, but keeps the capital sharp s.
+        String name = baseName.toUpperCase(Locale.ROOT).replace("\u1E9E", "SS");
+        return oneOutputFolder ? name : realFolder(file).resolve(name).toString();
+    }
+
+    private static Path realFolder(File file) {
+        Path folder = file.toPath().toAbsolutePath().getParent();
+        try {
+            return folder.toRealPath();
+        } catch (IOException exception) {
+            return folder.normalize();
+        }
+    }
+
+    /** False also when the file cannot be read: the conversion reports that. */
+    private static boolean hasPdfHeader(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            return new String(in.readNBytes(PDF_HEADER_SCAN_BYTES), StandardCharsets.ISO_8859_1).contains("%PDF-");
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private static boolean isSameFile(File first, File second) {
+        try {
+            return Files.isSameFile(first.toPath(), second.toPath());
+        } catch (IOException exception) {
+            return false;
+        }
     }
 
     private int convertAll(String[] paths) {
@@ -200,7 +297,7 @@ public final class Main {
             return true;
         }
         try {
-            convert(file.getAbsolutePath());
+            convert(file.getAbsoluteFile());
             return true;
         } catch (InvalidPdfFileException invalid) {
             if (source == InputSource.CLI_ARGUMENT) {
@@ -229,7 +326,11 @@ public final class Main {
         }
     }
 
-    private void convert(String pdfPath) throws IOException {
+    private void convert(File file) throws IOException {
+        if (!oneOutputFolder) {
+            config.setOutputFolder(file.getParent());
+        }
+        String pdfPath = file.getPath();
         try (ExtractionResult extraction = DocumentProcessor.extractContents(pdfPath, config)) {
             AccessureOutputWriter.writeOutputs(pdfPath, extraction, config, accessureConfig);
         }
