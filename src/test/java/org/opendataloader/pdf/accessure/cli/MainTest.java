@@ -17,12 +17,17 @@ package org.opendataloader.pdf.accessure.cli;
 
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.DefaultParser;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.opendataloader.pdf.accessure.TestPdfs;
 import org.opendataloader.pdf.accessure.api.AccessureConfig;
 import org.opendataloader.pdf.api.Config;
@@ -271,6 +276,31 @@ class MainTest {
             .contains("tagged-pdf");
     }
 
+    @Test
+    void theHelpSaysThatAnEncryptedPdfCannotBeTagged() {
+        assertThat(Main.run(new String[0])).isZero();
+
+        assertThat(out.toString(StandardCharsets.UTF_8).replaceAll("\\s+", " "))
+            .as("the help names the limit of tagged-pdf")
+            .contains("An encrypted PDF cannot be tagged, even with its password.");
+    }
+
+    /** Without a user password, the PDF opens without a password, but it is encrypted to restrict permissions. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1234", ""})
+    void anEncryptedPdfIsNotTaggedButItsOtherFormatsAreWritten(String userPassword) throws IOException {
+        Path input = encrypted(TestPdfs.LOREM, tempDir.resolve("in/doc.pdf"), userPassword);
+        Path output = tempDir.resolve("out");
+
+        int exitCode = Main.run(new String[] {"-o", output.toString(), "-f", "tagged-pdf,json", "-p", userPassword,
+            "--quiet", input.toString()});
+
+        assertThat(exitCode).isEqualTo(1);
+        assertThat(out.toString(StandardCharsets.UTF_8)).contains("Error: 'doc.pdf' is encrypted; "
+            + "tagged-pdf conversion is not supported for encrypted documents.");
+        assertThat(filesUnder(output)).containsExactly("doc.json");
+    }
+
     private List<String> files() throws IOException {
         try (Stream<Path> list = Files.list(tempDir)) {
             return list.map(path -> path.getFileName().toString()).sorted().collect(Collectors.toList());
@@ -280,6 +310,17 @@ class MainTest {
     private static Path copy(String pdf, Path target) throws IOException {
         Files.createDirectories(target.getParent());
         return Files.copy(Path.of(pdf), target);
+    }
+
+    private static Path encrypted(String pdf, Path target, String userPassword) throws IOException {
+        Files.createDirectories(target.getParent());
+        AccessPermission permissions = new AccessPermission();
+        permissions.setCanModify(false);
+        try (PDDocument document = Loader.loadPDF(Path.of(pdf).toFile())) {
+            document.protect(new StandardProtectionPolicy("owner", userPassword, permissions));
+            document.save(target.toFile());
+        }
+        return target;
     }
 
     /** The files in {@code folder} and in its subfolders, relative to it, with {@code /} between the names. */
