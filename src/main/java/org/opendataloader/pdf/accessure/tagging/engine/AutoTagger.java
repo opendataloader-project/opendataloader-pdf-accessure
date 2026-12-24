@@ -22,7 +22,9 @@ import org.opendataloader.pdf.processors.ExtractionResult;
 import org.verapdf.pd.PDDocument;
 import org.verapdf.tools.StaticResources;
 
+import java.io.File;
 import java.io.IOException;
+import java.util.Map;
 
 /**
  * Public API for standalone PDF auto-tagging.
@@ -75,6 +77,37 @@ public final class AutoTagger {
     }
 
     /**
+     * Extracts and tags a PDF, then saves it as {@code <input-name>_tagged.pdf} in the folder from
+     * {@code config}.
+     * The folder must already exist. The returned result remains open so callers can inspect tag counts
+     * or use the in-memory document; close it when finished.
+     *
+     * @param inputPdf path to the input PDF file
+     * @param config extraction, hybrid, and output-folder configuration
+     * @param pdfVersion PDF version to tag for, or {@code null} to use the document's version
+     * @return the tagged document, timings, and per-type tag counts
+     * @throws IOException if unable to read, tag, or save the PDF
+     */
+    public static TaggingResult tagAndSave(String inputPdf, Config config, Float pdfVersion) throws IOException {
+        String outputFolder = config.getOutputFolder();
+        if (outputFolder == null || outputFolder.trim().isEmpty()) {
+            throw new IllegalArgumentException("config output folder must not be blank");
+        }
+        String outputFileName = AutoTaggingProcessor.getTaggedPdfOutputPath(new File(inputPdf), outputFolder);
+        TaggingResult result = tag(inputPdf, config, pdfVersion);
+        boolean saved = false;
+        try {
+            result.saveTo(outputFileName);
+            saved = true;
+            return result;
+        } finally {
+            if (!saved) {
+                result.close();
+            }
+        }
+    }
+
+    /**
      * Tag a PDF document from a previously computed {@link ExtractionResult}.
      * Use this when you need both tagged PDF and other output formats from the
      * same extraction — call {@link DocumentProcessor#extractContents} once,
@@ -109,11 +142,12 @@ public final class AutoTagger {
     private static TaggingResult tagPrepared(ExtractionResult extraction, Float pdfVersion) throws IOException {
         long t0 = System.nanoTime();
         PDDocument document = StaticResources.getDocument();
-        AutoTaggingProcessor.tagDocument(document, extraction.getContents(), pdfVersion);
+        Map<String, Integer> tagCounts =
+            AutoTaggingProcessor.tagDocumentAndGetTagCounts(document, extraction.getContents(), pdfVersion);
         long taggingNs = System.nanoTime() - t0;
 
         return new TaggingResult(document, extraction.getExtractionNs(), taggingNs,
-            extraction.getHybridTimings(), extraction.getElementMetadata());
+            extraction.getHybridTimings(), extraction.getElementMetadata(), tagCounts);
     }
 
     /**

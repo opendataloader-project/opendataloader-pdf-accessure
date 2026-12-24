@@ -50,6 +50,16 @@ public final class AutoTagger {
     }
 
     /**
+     * Extracts and tags a PDF, then saves it as {@code <input-name>_tagged.pdf} in the output folder from
+     * {@code config}.
+     * The returned result remains open for access to the tagged document and tag counts; close it when finished.
+     */
+    public static TaggingResult tagAndSave(String inputPdf, Config config, Float pdfVersion) throws IOException {
+        return new TaggingResult(
+            org.opendataloader.pdf.accessure.tagging.engine.AutoTagger.tagAndSave(inputPdf, config, pdfVersion));
+    }
+
+    /**
      * Tags the document of an extraction, to write tagged PDF and other formats from one extraction.
      * A null {@code pdfVersion} tags for the version of the document. Close the result before the
      * extraction.

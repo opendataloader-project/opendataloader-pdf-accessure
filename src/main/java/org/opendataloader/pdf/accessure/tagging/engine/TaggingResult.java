@@ -22,11 +22,12 @@ import org.verapdf.pd.PDDocument;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Result of {@link AutoTagger#tag}. Contains the tagged PDF document in-memory
- * and processing timing metadata.
+ * Result of {@link AutoTagger#tag}. Contains the tagged PDF document in-memory,
+ * processing timing metadata, and the number of structure elements added for each tag type.
  *
  * <p>Implements {@link AutoCloseable} for use with try-with-resources.
  * The caller is responsible for closing this result, which releases the
@@ -39,9 +40,16 @@ public class TaggingResult implements AutoCloseable {
     private final long taggingNs;
     private final JsonNode hybridTimings;
     private final Map<Long, ElementMetadata> elementMetadata;
+    private final Map<String, Integer> tagCounts;
 
     public TaggingResult(PDDocument document, long extractionNs, long taggingNs,
                           JsonNode hybridTimings, Map<Long, ElementMetadata> elementMetadata) {
+        this(document, extractionNs, taggingNs, hybridTimings, elementMetadata, Collections.emptyMap());
+    }
+
+    public TaggingResult(PDDocument document, long extractionNs, long taggingNs,
+                          JsonNode hybridTimings, Map<Long, ElementMetadata> elementMetadata,
+                          Map<String, Integer> tagCounts) {
         if (document == null) {
             throw new IllegalArgumentException("document must not be null");
         }
@@ -50,6 +58,9 @@ public class TaggingResult implements AutoCloseable {
         this.taggingNs = taggingNs;
         this.hybridTimings = hybridTimings;
         this.elementMetadata = elementMetadata != null ? elementMetadata : Collections.emptyMap();
+        this.tagCounts = tagCounts == null || tagCounts.isEmpty()
+            ? Collections.emptyMap()
+            : Collections.unmodifiableMap(new LinkedHashMap<>(tagCounts));
     }
 
     public TaggingResult(PDDocument document, long extractionNs, long taggingNs, JsonNode hybridTimings) {
@@ -79,6 +90,16 @@ public class TaggingResult implements AutoCloseable {
     /** Element metadata from hybrid backend, or empty map if not available. */
     public Map<Long, ElementMetadata> getElementMetadata() {
         return elementMetadata;
+    }
+
+    /** Number of structure elements created for each PDF tag type, keyed by its structure type. */
+    public Map<String, Integer> getTagCounts() {
+        return tagCounts;
+    }
+
+    /** Total number of structure elements created during auto-tagging. */
+    public int getTotalTagCount() {
+        return tagCounts.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /**

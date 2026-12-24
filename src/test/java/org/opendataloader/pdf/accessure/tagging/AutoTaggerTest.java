@@ -78,6 +78,9 @@ class AutoTaggerTest {
             assertThat(result.getTaggingNs()).isPositive();
             assertThat(result.getHybridTimings()).isNull();
             assertThat(result.getElementMetadata()).isEmpty();
+            assertThat(result.getTagCounts()).containsEntry("Document", 1);
+            assertThat(result.getTotalTagCount()).isEqualTo(
+                result.getTagCounts().values().stream().mapToInt(Integer::intValue).sum());
             result.saveTo(fromExtraction.toString());
         }
         try (TaggingResult result = AutoTagger.tag(TestPdfs.PAPER, config, null)) {
@@ -98,6 +101,22 @@ class AutoTaggerTest {
 
         assertThat(new String(Files.readAllBytes(tagged), java.nio.charset.StandardCharsets.ISO_8859_1))
             .contains("/StructTreeRoot").contains("/MarkInfo");
+    }
+
+    @Test
+    void aFileCanBeTaggedAndSavedWithTheStandardOutputName() throws Exception {
+        Path outputFolder = Files.createDirectories(tempDir.resolve("tagged-output"));
+        Path tagged = outputFolder.resolve("lorem_tagged.pdf");
+        Config config = new Config();
+        config.setOutputFolder(outputFolder.toString());
+
+        try (TaggingResult result = AutoTagger.tagAndSave(TestPdfs.LOREM, config, null)) {
+            assertThat(Files.exists(tagged)).isTrue();
+            assertThat(result.getTagCounts()).containsEntry("Document", 1);
+            assertThat(result.getTotalTagCount()).isPositive();
+        }
+
+        assertThat(Files.size(tagged)).isPositive();
     }
 
     @Test
