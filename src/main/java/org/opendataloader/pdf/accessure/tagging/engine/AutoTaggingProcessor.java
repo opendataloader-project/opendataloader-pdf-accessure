@@ -851,20 +851,107 @@ public class AutoTaggingProcessor {
     private static void addKids(List<IObject> contents, COSObject parentStructElem, COSDocument cosDocument) {
         // First pass: collect Caption → linkedContentId mappings
         for (IObject content : contents) {
-            if (content instanceof SemanticCaption) {
-                SemanticCaption caption = (SemanticCaption) content;
-                structElementIdToCaptionMap
-                    .computeIfAbsent(caption.getLinkedContentId(), key -> new ArrayList<>())
-                    .add(caption);
+            if (content instanceof SemanticCaption && ((SemanticCaption) content).getLinkedContentId() != null) {
+                attachCaption((SemanticCaption) content, ((SemanticCaption) content).getLinkedContentId());
             }
         }
-        // Second pass: create struct elements (skipping Captions — they are attached by addCaptionIfPresent)
+        Set<SemanticCaption> captionsLeft = attachCaptionsWithoutLink(contents);
+        // Second pass: create struct elements (skipping attached Captions — addCaptionIfPresent writes them)
         for (IObject content : contents) {
-            if (content instanceof SemanticCaption) {
+            if (!(content instanceof SemanticCaption)) {
+                createStructElem(content, parentStructElem, cosDocument);
+            } else if (captionsLeft.contains(content)) {
+                createParagraphStructElem((SemanticCaption) content, parentStructElem, cosDocument);
+            }
+        }
+    }
+
+    private static void attachCaption(SemanticCaption caption, Long contentId) {
+        structElementIdToCaptionMap.computeIfAbsent(contentId, key -> new ArrayList<>()).add(caption);
+    }
+
+    /**
+     * Attaches each Caption without a link to the float next to it. Contents that come from the document's own
+     * structure tree have such Captions: the tree has the Caption beside its Figure or in its Table, and no link.
+     *
+     * @return the Captions that no float takes. Their text needs an element of its own, or it becomes an artifact.
+     */
+    private static Set<SemanticCaption> attachCaptionsWithoutLink(List<IObject> contents) {
+        Set<SemanticCaption> captionsLeft = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int index = 0; index < contents.size(); index++) {
+            if (!(contents.get(index) instanceof SemanticCaption)) {
                 continue;
             }
-            createStructElem(content, parentStructElem, cosDocument);
+            SemanticCaption caption = (SemanticCaption) contents.get(index);
+            if (caption.getLinkedContentId() != null) {
+                continue;
+            }
+            IObject captioned = findFloatNextTo(caption, index, contents);
+            if (captioned == null || hasCaptionOnSideOf(caption, captioned)) {
+                captionsLeft.add(caption);
+            } else {
+                attachCaption(caption, captioned.getRecognizedStructureId());
+            }
         }
+        return captionsLeft;
+    }
+
+    /**
+     * The figure or the table next to the Caption in the order of the contents: the nearer one on the page if there
+     * is one on each side. Without them, the list after the Caption: a Caption of a list comes before its items.
+     */
+    private static IObject findFloatNextTo(SemanticCaption caption, int index, List<IObject> contents) {
+        IObject previous = nextContent(contents, index, -1);
+        IObject next = nextContent(contents, index, 1);
+        boolean isPreviousFloat = isFigureOrTable(previous) && isOnPageOf(caption, previous);
+        boolean isNextFloat = isFigureOrTable(next) && isOnPageOf(caption, next);
+        if (isPreviousFloat && isNextFloat) {
+            return distance(caption, next) < distance(caption, previous) ? next : previous;
+        }
+        if (isPreviousFloat) {
+            return previous;
+        }
+        return isNextFloat || (next instanceof PDFList && isOnPageOf(caption, next)) ? next : null;
+    }
+
+    /** The next content in the direction of {@code step} that is not a Caption or empty text, or null. */
+    private static IObject nextContent(List<IObject> contents, int index, int step) {
+        for (int i = index + step; i >= 0 && i < contents.size(); i += step) {
+            IObject content = contents.get(i);
+            boolean isEmptyText = content instanceof SemanticTextNode
+                && (((SemanticTextNode) content).isEmpty() || ((SemanticTextNode) content).isSpaceNode());
+            if (content != null && !(content instanceof SemanticCaption) && !isEmptyText) {
+                return content;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isFigureOrTable(IObject content) {
+        return content instanceof ImageChunk
+            || (content instanceof TableBorder && !((TableBorder) content).isOneCellTable());
+    }
+
+    private static boolean isOnPageOf(SemanticCaption caption, IObject content) {
+        return content.getRecognizedStructureId() != null
+            && Objects.equals(caption.getPageNumber(), content.getPageNumber());
+    }
+
+    /** One Caption on each side of a float is the limit of addCaptionIfPresent. */
+    private static boolean hasCaptionOnSideOf(SemanticCaption caption, IObject captioned) {
+        boolean isFirst = isCaptionFirstChild(caption.getBoundingBox(), captioned.getBoundingBox());
+        for (SemanticCaption other : captionsFor(captioned)) {
+            if (isCaptionFirstChild(other.getBoundingBox(), captioned.getBoundingBox()) == isFirst) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static double distance(IObject first, IObject second) {
+        double horizontal = Math.max(first.getLeftX() - second.getRightX(), second.getLeftX() - first.getRightX());
+        double vertical = Math.max(first.getBottomY() - second.getTopY(), second.getBottomY() - first.getTopY());
+        return Math.hypot(Math.max(horizontal, 0), Math.max(vertical, 0));
     }
 
     /**
@@ -1439,7 +1526,7 @@ public class AutoTaggingProcessor {
         discardIfEmpty(parent, headingObject);
     }
 
-    private static void createParagraphStructElem(SemanticParagraph paragraph, COSObject parent, COSDocument cosDocument) {
+    private static void createParagraphStructElem(SemanticTextNode paragraph, COSObject parent, COSDocument cosDocument) {
         COSObject paragraphObject = addStructElement(parent, cosDocument, TaggedPDFConstants.P, paragraph.getPageNumber());
         processTextNode(paragraph, paragraphObject);
         discardIfEmpty(parent, paragraphObject);
