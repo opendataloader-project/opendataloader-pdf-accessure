@@ -2466,15 +2466,21 @@ public class AutoTaggingProcessor {
             return;
         }
         COSObject k = parent.getKey(ASAtom.K);
+        boolean removedFromTree = false;
         if (k != null && k.getType() == COSObjType.COS_ARRAY) {
             for (int i = k.size() - 1; i >= 0; i--) {
                 if (sameObject(k.at(i), element)) {
                     k.remove(i);
+                    removedFromTree = true;
                     break;
                 }
             }
         } else if (k != null && sameObject(k, element)) {
             parent.removeKey(ASAtom.K);
+            removedFromTree = true;
+        }
+        if (removedFromTree) {
+            decrementStructElementCount(element);
         }
         pageNumberToFirstStructElement.entrySet().removeIf(first -> {
             boolean gone = sameObject(first.getValue(), element);
@@ -2485,6 +2491,13 @@ public class AutoTaggingProcessor {
         });
         // A note is given its /ID before its content; the ID tree must not name it.
         idToStructElement.values().removeIf(named -> sameObject(named, element));
+    }
+
+    private static void decrementStructElementCount(COSObject element) {
+        String type = element.getNameKeyStringValue(ASAtom.S);
+        if (type != null) {
+            structElementCounts.computeIfPresent(type, (key, count) -> Math.max(0, count - 1));
+        }
     }
 
     /**
