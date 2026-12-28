@@ -94,9 +94,13 @@ public final class AutoTagger {
             throw new IllegalArgumentException("config output folder must not be blank");
         }
         String outputFileName = AutoTaggingProcessor.getTaggedPdfOutputPath(new File(inputPdf), outputFolder);
-        try (TaggingResult result = tag(inputPdf, config, pdfVersion)) {
+        TaggingResult result = tag(inputPdf, config, pdfVersion);
+        try {
             result.saveTo(outputFileName);
             return result;
+        } catch (IOException | RuntimeException | Error failure) {
+            result.close();
+            throw failure;
         }
     }
 
