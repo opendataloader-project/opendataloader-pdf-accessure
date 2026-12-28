@@ -1285,10 +1285,8 @@ public class AutoTaggingProcessor {
         }
         annotationStructParents.put(annotation.getIntegerKey(ASAtom.STRUCT_PARENT).intValue(), structElement);
         // Create OBJR pointing to the annotation
-        COSObject objr = COSDictionary.construct();
-        objr.setKey(ASAtom.TYPE, COSName.construct(ASAtom.OBJR));
-        objr.setKey(ASAtom.OBJ, annotation.getObject());
-        objr.setKey(ASAtom.PG, cosDocument.getPDDocument().getPages().get(pageNumber).getObject());
+        COSObject pageObject = cosDocument.getPDDocument().getPages().get(pageNumber).getObject();
+        COSObject objr = createAnnotationObjectReference(annotation.getObject(), pageObject);
         COSObject kArray = COSArray.construct();
         kArray.add(objr);
         structElement.setKey(ASAtom.K, kArray);
@@ -1305,6 +1303,14 @@ public class AutoTaggingProcessor {
                 addMcidChildren(streamInfos, pageNumber, structElement);
             }
         }
+    }
+
+    public static COSObject createAnnotationObjectReference(COSObject annotation, COSObject page) {
+        COSObject objr = COSDictionary.construct();
+        objr.setKey(ASAtom.TYPE, COSName.construct(ASAtom.OBJR));
+        objr.setKey(ASAtom.OBJ, annotation);
+        objr.setKey(ASAtom.PG, page);
+        return objr;
     }
 
     private static String operatorKey(int pageNumber, StreamInfo streamInfo) {
