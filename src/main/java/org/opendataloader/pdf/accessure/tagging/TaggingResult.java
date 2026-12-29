@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The result of {@link AutoTagger#tag}: the tagged document in memory and the processing times.
+ * The result of {@link AutoTagger#tag}: the tagged document in memory, processing times, and tag counts.
  * Close it to release the document.
  */
 public final class TaggingResult implements AutoCloseable {
@@ -58,6 +58,16 @@ public final class TaggingResult implements AutoCloseable {
     /** The metadata of each element from the hybrid backend; empty if there is none. */
     public Map<Long, ElementMetadata> getElementMetadata() {
         return result.getElementMetadata();
+    }
+
+    /** Number of structure elements created for each PDF tag type, keyed by its structure type. */
+    public Map<String, Integer> getTagCounts() {
+        return result.getTagCounts();
+    }
+
+    /** Total number of structure elements created during auto-tagging. */
+    public int getTotalTagCount() {
+        return result.getTotalTagCount();
     }
 
     public void saveTo(String outputPath) throws IOException {

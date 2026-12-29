@@ -96,6 +96,7 @@ public class AutoTaggingProcessor {
             new TreeMap<>(COSString::compare);
     // First created struct element per page, used to rewrite page destinations to structure destinations.
     private static final Map<Integer, COSObject> pageNumberToFirstStructElement = new HashMap<>();
+    private static final Map<String, Integer> structElementCounts = new LinkedHashMap<>();
     /** Pages whose first element was discarded, to be given the next one if none follows. */
     private static final Set<Integer> pagesWithoutFirstElement = new HashSet<>();
     private static final String FORMULA_REPLACEMENT_TEXT = "formula";
@@ -143,6 +144,17 @@ public class AutoTaggingProcessor {
      * @param contents  extracted content by page
      */
     public static synchronized void tagDocument(PDDocument document, List<List<IObject>> contents, Float pdfVersion) throws IOException {
+        tagDocumentInternal(document, contents, pdfVersion);
+    }
+
+    static synchronized Map<String, Integer> tagDocumentAndGetTagCounts(
+            PDDocument document, List<List<IObject>> contents, Float pdfVersion) throws IOException {
+        tagDocumentInternal(document, contents, pdfVersion);
+        return Collections.unmodifiableMap(new LinkedHashMap<>(structElementCounts));
+    }
+
+    private static void tagDocumentInternal(PDDocument document, List<List<IObject>> contents,
+                                            Float pdfVersion) throws IOException {
         operatorIndexesToStreamInfosMap.clear();
         mergedStreamInfoOwners.clear();
         splitTextInfos.clear();
@@ -161,6 +173,7 @@ public class AutoTaggingProcessor {
         annotationsOverOthers.clear();
         operatorStyles.clear();
         normalizedLevels.clear();
+        structElementCounts.clear();
         currentStructParent = 0;
         imageChunkFigureCounter = 0;
         footnoteCounter = 0;
@@ -201,10 +214,13 @@ public class AutoTaggingProcessor {
                 "'" + inputPDF.getName() + "' is encrypted; tagged-pdf conversion is not supported for encrypted documents.");
         }
         tagDocument(document, contents, null);
-        String outputFileName = outputFolder + File.separator +
-                FileUtils.getOutputBaseName(inputPDF.getName()) + "_tagged.pdf";
+        String outputFileName = getTaggedPdfOutputPath(inputPDF, outputFolder);
         document.saveAs(outputFileName);
         LOGGER.log(Level.INFO, "Created {0}", outputFileName);
+    }
+
+    static String getTaggedPdfOutputPath(File inputPDF, String outputFolder) {
+        return outputFolder + File.separator + FileUtils.getOutputBaseName(inputPDF.getName()) + "_tagged.pdf";
     }
 
     private static void updatePages(PDDocument document, COSDocument cosDocument) throws IOException {
@@ -822,6 +838,7 @@ public class AutoTaggingProcessor {
             pageNumberToFirstStructElement.putIfAbsent(pageNumber, structElement);
         }
         cosDocument.addObject(structElement);
+        structElementCounts.merge(type, 1, Integer::sum);
         return structElement;
     }
 
@@ -1268,10 +1285,8 @@ public class AutoTaggingProcessor {
         }
         annotationStructParents.put(annotation.getIntegerKey(ASAtom.STRUCT_PARENT).intValue(), structElement);
         // Create OBJR pointing to the annotation
-        COSObject objr = COSDictionary.construct();
-        objr.setKey(ASAtom.TYPE, COSName.construct(ASAtom.OBJR));
-        objr.setKey(ASAtom.OBJ, annotation.getObject());
-        objr.setKey(ASAtom.PG, cosDocument.getPDDocument().getPages().get(pageNumber).getObject());
+        COSObject pageObject = cosDocument.getPDDocument().getPages().get(pageNumber).getObject();
+        COSObject objr = createAnnotationObjectReference(annotation.getObject(), pageObject);
         COSObject kArray = COSArray.construct();
         kArray.add(objr);
         structElement.setKey(ASAtom.K, kArray);
@@ -1288,6 +1303,14 @@ public class AutoTaggingProcessor {
                 addMcidChildren(streamInfos, pageNumber, structElement);
             }
         }
+    }
+
+    public static COSObject createAnnotationObjectReference(COSObject annotation, COSObject page) {
+        COSObject objr = COSDictionary.construct();
+        objr.setKey(ASAtom.TYPE, COSName.construct(ASAtom.OBJR));
+        objr.setKey(ASAtom.OBJ, annotation);
+        objr.setKey(ASAtom.PG, page);
+        return objr;
     }
 
     private static String operatorKey(int pageNumber, StreamInfo streamInfo) {
@@ -2449,15 +2472,21 @@ public class AutoTaggingProcessor {
             return;
         }
         COSObject k = parent.getKey(ASAtom.K);
+        boolean removedFromTree = false;
         if (k != null && k.getType() == COSObjType.COS_ARRAY) {
             for (int i = k.size() - 1; i >= 0; i--) {
                 if (sameObject(k.at(i), element)) {
                     k.remove(i);
+                    removedFromTree = true;
                     break;
                 }
             }
         } else if (k != null && sameObject(k, element)) {
             parent.removeKey(ASAtom.K);
+            removedFromTree = true;
+        }
+        if (removedFromTree) {
+            decrementStructElementCount(element);
         }
         pageNumberToFirstStructElement.entrySet().removeIf(first -> {
             boolean gone = sameObject(first.getValue(), element);
@@ -2468,6 +2497,13 @@ public class AutoTaggingProcessor {
         });
         // A note is given its /ID before its content; the ID tree must not name it.
         idToStructElement.values().removeIf(named -> sameObject(named, element));
+    }
+
+    private static void decrementStructElementCount(COSObject element) {
+        String type = element.getNameKeyStringValue(ASAtom.S);
+        if (type != null) {
+            structElementCounts.computeIfPresent(type, (key, count) -> Math.max(0, count - 1));
+        }
     }
 
     /**
